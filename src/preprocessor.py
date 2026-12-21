@@ -20,7 +20,10 @@ def has_lint_off_directive(source):
 
     tokens, error = Lexer("<directive>", source).make_tokens()
     if error:
-        return False
+        last_full_line = source.rfind("\n", 0, error.pos_start.idx) + 1
+        if not last_full_line:
+            return False
+        tokens, _ = Lexer("<directive>", source[:last_full_line]).make_tokens()
 
     for index, token in enumerate(tokens[:-3]):
         if token.type != TT_AT:

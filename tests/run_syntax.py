@@ -156,6 +156,13 @@ class SyntaxTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("type-mismatch", result.stdout)
 
+    def test_off_lint_skips_lint_before_a_lexer_error(self):
+        path = self.source("@use failfast\n@off lint\n#\n")
+        result = omi("run", str(path))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Unsupported character", result.stdout)
+        self.assertNotIn("[syntax-error]", result.stdout)
+
     def test_off_lint_in_comments_and_strings_does_not_skip_lint(self):
         for text in ('/{\n@off lint\n}/', 'println("line\n@off lint\nline")'):
             with self.subTest(text=text):
