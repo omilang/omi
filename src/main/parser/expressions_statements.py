@@ -110,11 +110,12 @@ class ParserExpressionsStatementsMixin:
         res.register_advancement()
         self.advance()
 
+        self._skip_line_breaks(res)
         if self.current_tok.type == TT_RSQUARE:
             res.register_advancement()
             self.advance()
         else:
-            element_nodes.append(res.register(self.expr()))
+            element_nodes.append(res.register(self._parse_continued_expr()))
             if res.error:
                 return res
 
@@ -122,7 +123,7 @@ class ParserExpressionsStatementsMixin:
                 res.register_advancement()
                 self.advance()
 
-                element_nodes.append(res.register(self.expr()))
+                element_nodes.append(res.register(self._parse_continued_expr()))
                 if res.error:
                     return res
 
@@ -256,7 +257,7 @@ class ParserExpressionsStatementsMixin:
         if tok.type == TT_LPAREN:
             res.register_advancement()
             self.advance()
-            expr = res.register(self.expr())
+            expr = res.register(self._parse_continued_expr())
             if res.error:
                 return res
             if self.current_tok.type == TT_RPAREN:
@@ -458,6 +459,7 @@ class ParserExpressionsStatementsMixin:
                 res.register_advancement()
                 self.advance()
 
+                self._skip_line_breaks(res)
                 if self.current_tok.type == TT_RSQUARE:
                     return res.failure(InvalidSyntaxError(
                         self.current_tok.pos_start,
@@ -467,7 +469,7 @@ class ParserExpressionsStatementsMixin:
 
                 start = None
                 if self.current_tok.type != TT_COLON:
-                    start = res.register(self.expr())
+                    start = res.register(self._parse_continued_expr())
                     if res.error:
                         return res
 
@@ -475,9 +477,10 @@ class ParserExpressionsStatementsMixin:
                     res.register_advancement()
                     self.advance()
 
+                    self._skip_line_breaks(res)
                     end = None
                     if self.current_tok.type != TT_RSQUARE:
-                        end = res.register(self.expr())
+                        end = res.register(self._parse_continued_expr())
                         if res.error:
                             return res
                     index = SliceNode(start, end, pos_start, self.current_tok.pos_start.copy())
@@ -500,6 +503,7 @@ class ParserExpressionsStatementsMixin:
         if self.current_tok.type == TT_LPAREN:
             res.register_advancement()
             self.advance()
+            self._skip_line_breaks(res)
             arg_nodes = []
             kwarg_nodes = {}
 
@@ -513,12 +517,12 @@ class ParserExpressionsStatementsMixin:
                     self.advance()
                     res.register_advancement()
                     self.advance()
-                    kw_val = res.register(self.expr())
+                    kw_val = res.register(self._parse_continued_expr())
                     if res.error:
                         return res
                     kwarg_nodes[kw_name] = kw_val
                 else:
-                    arg_nodes.append(res.register(self.expr()))
+                    arg_nodes.append(res.register(self._parse_continued_expr()))
                     if res.error:
                         return res
 
@@ -526,13 +530,14 @@ class ParserExpressionsStatementsMixin:
                     res.register_advancement()
                     self.advance()
 
+                    self._skip_line_breaks(res)
                     if self._peek_is_kwarg():
                         kw_name = self.current_tok.value
                         res.register_advancement()
                         self.advance()
                         res.register_advancement()
                         self.advance()
-                        kw_val = res.register(self.expr())
+                        kw_val = res.register(self._parse_continued_expr())
                         if res.error:
                             return res
                         kwarg_nodes[kw_name] = kw_val
@@ -543,7 +548,7 @@ class ParserExpressionsStatementsMixin:
                             "Positional argument cannot follow keyword argument",
                         ))
                     else:
-                        arg_nodes.append(res.register(self.expr()))
+                        arg_nodes.append(res.register(self._parse_continued_expr()))
                         if res.error:
                             return res
 
@@ -619,6 +624,14 @@ class ParserExpressionsStatementsMixin:
         return res.success(node)
 
     def statements(self):
+        depth = self.continued_expression_depth
+        self.continued_expression_depth = 0
+        try:
+            return self._parse_statement_lines()
+        finally:
+            self.continued_expression_depth = depth
+
+    def _parse_statement_lines(self):
         res = ParseResult()
         statements = []
         pos_start = self.current_tok.pos_start.copy()
@@ -1272,6 +1285,7 @@ class ParserExpressionsStatementsMixin:
 
         res.register_advancement()
         self.advance()
+        self._skip_line_breaks(res)
         arg_name_toks = []
         arg_types = []
         arg_defaults = []
@@ -1292,17 +1306,19 @@ class ParserExpressionsStatementsMixin:
             if self.current_tok.type == TT_EQ:
                 res.register_advancement()
                 self.advance()
-                default_node = res.register(self.expr())
+                default_node = res.register(self._parse_continued_expr())
                 if res.error:
                     return res
                 arg_defaults.append(default_node)
             else:
                 arg_defaults.append(None)
 
+            self._skip_line_breaks(res)
             while self.current_tok.type == TT_COMMA:
                 res.register_advancement()
                 self.advance()
 
+                self._skip_line_breaks(res)
                 if self.current_tok.type != TT_IDENTIFIER:
                     hint = f" ('{self.current_tok.value}' is a reserved keyword)" if self.current_tok.type == TT_KEYWORD else ""
                     return res.failure(InvalidSyntaxError(
@@ -1326,12 +1342,14 @@ class ParserExpressionsStatementsMixin:
                 if self.current_tok.type == TT_EQ:
                     res.register_advancement()
                     self.advance()
-                    default_node = res.register(self.expr())
+                    default_node = res.register(self._parse_continued_expr())
                     if res.error:
                         return res
                     arg_defaults.append(default_node)
                 else:
                     arg_defaults.append(None)
+
+                self._skip_line_breaks(res)
 
             if self.current_tok.type != TT_RPAREN:
                 return res.failure(InvalidSyntaxError(
@@ -1372,15 +1390,9 @@ class ParserExpressionsStatementsMixin:
             node.pos_start = func_pos_start
             return res.success(node)
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected '->' or ':' after function parameters",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
@@ -1469,10 +1481,19 @@ class ParserExpressionsStatementsMixin:
         if res.error:
             return res
 
-        while self.current_tok.type in ops or (self.current_tok.type, self.current_tok.value) in ops:
-            op_tok = self.current_tok
+        while True:
+            op_index = self.tok_idx
+            if self.continued_expression_depth:
+                while self._is_line_break(self.tokens[op_index]):
+                    op_index += 1
+            op_tok = self.tokens[op_index]
+            if op_tok.type not in ops and (op_tok.type, op_tok.value) not in ops:
+                break
+            self._skip_line_breaks(res)
             res.register_advancement()
             self.advance()
+            if self.continued_expression_depth:
+                self._skip_line_breaks(res)
             right = res.register(func_b())
             if res.error:
                 return res

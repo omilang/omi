@@ -332,9 +332,6 @@ class Lexer():
         while self.current_char is not None and self.current_char != '\n':
             self.advance()
 
-        if self.current_char == '\n':
-            self.advance()
-
     def skip_multiline_comment(self):
         pos_start = self.pos.copy()
         self.advance()

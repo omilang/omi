@@ -53,6 +53,28 @@ class SyntaxTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("'in' for iterable form", result.stdout)
 
+    def test_multiline_if_requires_end(self):
+        for separator in ("", ":"):
+            with self.subTest(separator=separator):
+                path = self.source(f"if true{separator}\n    println(1)\n")
+                result = omi("run", str(path), "--nolint")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Expected 'end'", result.stdout)
+
+    def test_comment_does_not_consume_header_line_break(self):
+        path = self.source("if true // header\n    println(7)\nend\n")
+        result = omi("run", str(path))
+        self.assert_success(result)
+        self.assertEqual(result.stdout.strip(), "7")
+
+    def test_inline_block_requires_colon(self):
+        for separator in (" ", "; "):
+            with self.subTest(separator=separator):
+                path = self.source(f"if true{separator}println(1)\n")
+                result = omi("run", str(path), "--nolint")
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("Expected ':' or a new line", result.stdout)
+
     def test_native_suites_are_discovered(self):
         result = omi("test", str(ROOT / "tests"), "--json", cwd=self.directory)
         self.assert_success(result)

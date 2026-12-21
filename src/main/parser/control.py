@@ -24,10 +24,54 @@ from src.var.token import (
 class ParserControlMixin:
     def if_expr(self):
         res = ParseResult()
-        all_cases = res.register(self.if_expr_cases("if"))
-        if res.error:
-            return res
-        cases, else_case = all_cases
+        cases = []
+        else_case = None
+        multiline = False
+
+        while True:
+            keyword = self.current_tok.value
+            res.register_advancement()
+            self.advance()
+
+            condition = None
+            if keyword != "else":
+                condition = res.register(self.expr())
+                if res.error:
+                    return res
+
+            res.register(self._parse_block_separator())
+            if res.error:
+                return res
+
+            block_body = self.current_tok.type == TT_NEWLINE
+            multiline = multiline or block_body
+            if block_body:
+                body = res.register(self.statements())
+            else:
+                body = res.register(self.statement())
+            if res.error:
+                return res
+
+            if keyword == "else":
+                else_case = (body, block_body)
+                break
+
+            cases.append((condition, body, block_body))
+            if not (self.current_tok.matches(TT_KEYWORD, "elif")
+                    or self.current_tok.matches(TT_KEYWORD, "else")):
+                break
+
+        if multiline:
+            while self.current_tok.type == TT_NEWLINE:
+                res.register_advancement()
+                self.advance()
+            if not self.current_tok.matches(TT_KEYWORD, "end"):
+                return res.failure(InvalidSyntaxError(
+                    self.current_tok.pos_start, self.current_tok.pos_end, "Expected 'end'",
+                ))
+            res.register_advancement()
+            self.advance()
+
         return res.success(IfNode(cases, else_case))
 
     def try_expr(self):
@@ -62,15 +106,9 @@ class ParserControlMixin:
         res.register_advancement()
         self.advance()
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':' after 'try'",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         try_body = parse_clause_body()
         if res.error:
@@ -97,15 +135,9 @@ class ParserControlMixin:
         res.register_advancement()
         self.advance()
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':' after catch variable",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         catch_body = parse_clause_body()
         if res.error:
@@ -116,15 +148,9 @@ class ParserControlMixin:
             res.register_advancement()
             self.advance()
 
-            if self.current_tok.type != TT_COLON:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected ':' after 'final'",
-                ))
-
-            res.register_advancement()
-            self.advance()
+            res.register(self._parse_block_separator())
+            if res.error:
+                return res
 
             final_body = parse_clause_body()
             if res.error:
@@ -216,15 +242,9 @@ class ParserControlMixin:
         if res.error:
             return res
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':' after match expression",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         cases = []
         while self.current_tok.type == TT_NEWLINE:
@@ -240,15 +260,9 @@ class ParserControlMixin:
             if res.error:
                 return res
 
-            if self.current_tok.type != TT_COLON:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected ':' after case pattern",
-                ))
-
-            res.register_advancement()
-            self.advance()
+            res.register(self._parse_block_separator())
+            if res.error:
+                return res
 
             if self.current_tok.type == TT_NEWLINE:
                 res.register_advancement()
@@ -290,129 +304,6 @@ class ParserControlMixin:
         self.advance()
 
         return res.success(MatchNode(expr, cases, pos_start, self.current_tok.pos_end.copy()))
-
-    def if_expr_b(self):
-        return self.if_expr_cases("elif")
-
-    def if_expr_c(self):
-        res = ParseResult()
-        else_case = None
-
-        if self.current_tok.matches(TT_KEYWORD, "else"):
-            res.register_advancement()
-            self.advance()
-
-            if self.current_tok.type != TT_COLON:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected ':' after 'else'",
-                ))
-            res.register_advancement()
-            self.advance()
-
-            if self.current_tok.type == TT_NEWLINE:
-                res.register_advancement()
-                self.advance()
-
-                statements = res.register(self.statements())
-                if res.error:
-                    return res
-                else_case = (statements, True)
-
-                if self.current_tok.matches(TT_KEYWORD, "end"):
-                    res.register_advancement()
-                    self.advance()
-                else:
-                    return res.failure(InvalidSyntaxError(
-                        self.current_tok.pos_start,
-                        self.current_tok.pos_end,
-                        "Expected 'end'",
-                    ))
-            else:
-                expr = res.register(self.statement())
-                if res.error:
-                    return res
-                else_case = (expr, False)
-
-        return res.success(else_case)
-
-    def if_expr_b_or_c(self):
-        res = ParseResult()
-        cases, else_case = [], None
-
-        if self.current_tok.matches(TT_KEYWORD, "elif"):
-            all_cases = res.register(self.if_expr_b())
-            if res.error:
-                return res
-            cases, else_case = all_cases
-        else:
-            else_case = res.register(self.if_expr_c())
-            if res.error:
-                return res
-
-        return res.success((cases, else_case))
-
-    def if_expr_cases(self, case_keyword):
-        res = ParseResult()
-        cases = []
-        else_case = None
-
-        if not self.current_tok.matches(TT_KEYWORD, case_keyword):
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                f"Expected '{case_keyword}'",
-            ))
-
-        res.register_advancement()
-        self.advance()
-
-        condition = res.register(self.expr())
-        if res.error:
-            return res
-
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':'",
-            ))
-
-        res.register_advancement()
-        self.advance()
-
-        if self.current_tok.type == TT_NEWLINE:
-            res.register_advancement()
-            self.advance()
-
-            statements = res.register(self.statements())
-            if res.error:
-                return res
-            cases.append((condition, statements, True))
-
-            if self.current_tok.matches(TT_KEYWORD, "end"):
-                res.register_advancement()
-                self.advance()
-            else:
-                all_cases = res.register(self.if_expr_b_or_c())
-                if res.error:
-                    return res
-                new_cases, else_case = all_cases
-                cases.extend(new_cases)
-        else:
-            expr = res.register(self.statement())
-            if res.error:
-                return res
-            cases.append((condition, expr, False))
-
-            all_cases = res.register(self.if_expr_b_or_c())
-            if res.error:
-                return res
-            new_cases, else_case = all_cases
-            cases.extend(new_cases)
-
-        return res.success((cases, else_case))
 
     def for_expr(self):
         res = ParseResult()
@@ -484,15 +375,9 @@ class ParserControlMixin:
                 "Expected '=' for range form or 'in' for iterable form",
             ))
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':'",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
@@ -537,15 +422,9 @@ class ParserControlMixin:
         if res.error:
             return res
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':'",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
@@ -596,6 +475,8 @@ class ParserControlMixin:
         after_name = self.tokens[after_name_idx]
         if after_name.type == TT_COLON:
             return True
+        if self.function_async_depth == 0 and self._is_line_break(after_name):
+            return True
 
         if after_name.type != TT_LPAREN:
             return False
@@ -638,6 +519,7 @@ class ParserControlMixin:
             res.register_advancement()
             self.advance()
 
+            self._skip_line_breaks(res)
             if self.current_tok.type != TT_RPAREN:
                 while True:
                     if self.current_tok.type not in (TT_IDENTIFIER, TT_KEYWORD):
@@ -661,7 +543,7 @@ class ParserControlMixin:
                     res.register_advancement()
                     self.advance()
 
-                    param_value = res.register(self.expr())
+                    param_value = res.register(self._parse_continued_expr())
                     if res.error:
                         return res
                     params[param_name] = param_value
@@ -669,6 +551,7 @@ class ParserControlMixin:
                     if self.current_tok.type == TT_COMMA:
                         res.register_advancement()
                         self.advance()
+                        self._skip_line_breaks(res)
                         continue
                     break
 
@@ -682,21 +565,15 @@ class ParserControlMixin:
             res.register_advancement()
             self.advance()
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':' after 'async group'",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         if self.current_tok.type != TT_NEWLINE:
             return res.failure(InvalidSyntaxError(
                 self.current_tok.pos_start,
                 self.current_tok.pos_end,
-                "Expected newline after ':' in 'async group'",
+                "Expected a new line after async group header",
             ))
 
         res.register_advancement()

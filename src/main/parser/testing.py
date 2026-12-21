@@ -7,7 +7,6 @@ from src.nodes.testing.testcase import TestCaseNode
 from src.nodes.types.string import StringNode
 from src.var.parser import LOGICAL_BIN_OPS
 from src.var.token import (
-    TT_COLON,
     TT_E0F,
     TT_FSTRING,
     TT_KEYWORD,
@@ -76,15 +75,9 @@ class ParserTestingMixin:
         res.register_advancement()
         self.advance()
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                f"Expected ':' after '{hook_type}'",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
@@ -135,15 +128,9 @@ class ParserTestingMixin:
         res.register_advancement()
         self.advance()
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':' after test description",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
@@ -194,15 +181,9 @@ class ParserTestingMixin:
         res.register_advancement()
         self.advance()
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':' after suite name",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
