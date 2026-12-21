@@ -32,6 +32,7 @@ FLAGS
   --no-colors      Disable ANSI colors in all output (errors, lint, tests, logs)
   run
   --no-lint        Disable lint before execution
+  --               Pass all following arguments to the script
   lint
   --fix            Apply auto-fixes when possible
   --json           Print lint report as JSON

@@ -22,3 +22,14 @@ jobs:
       - run: python tests/run_syntax.py
       - run: omi test tests
       - run: omi lint tests --level=error
+
+  cli-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - run: python tests/run_syntax.py SyntaxTests.test_cli_arguments_and_streams SyntaxTests.test_cli_exec_array

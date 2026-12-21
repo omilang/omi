@@ -25,7 +25,10 @@ LEVEL_VALUES = {"error", "warning", "style", "security"}
 def _extract_no_colors(args):
     filtered = []
     disabled = False
-    for arg in args:
+    for index, arg in enumerate(args):
+        if arg == "--":
+            filtered.extend(args[index:])
+            break
         if arg in ("--no-colors", "--nocolors"):
             disabled = True
             continue
@@ -258,13 +261,14 @@ def main(argv=None):
     if no_colors_requested:
         flags.no_colors = True
 
-    debug = ("--debug" in args) or ("-d" in args)
+    launcher_args = args[:args.index("--")] if "--" in args else args
+    debug = ("--debug" in launcher_args) or ("-d" in launcher_args)
 
-    if ("--version" in args) or ("-v" in args):
+    if ("--version" in launcher_args) or ("-v" in launcher_args):
         print(f"Omi {VERSION}")
         return 0
 
-    if ("--help" in args) or ("-h" in args):
+    if ("--help" in launcher_args) or ("-h" in launcher_args):
         print(HELP_TEXT, end="")
         return 0
 

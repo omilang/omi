@@ -32,6 +32,93 @@ class SyntaxTests(unittest.TestCase):
     def assert_success(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_cli_arguments_and_streams(self):
+        source = self.source(
+            '@off lint\n'
+            '@import "omi:system" as sys\n'
+            'const args: dict = sys.parse_args(\n'
+            '  positionals={"path": "Input path"},\n'
+            '  options={"--output": "Output path", "--version": "Version label"},\n'
+            '  flags={"--no-colors": "Disable colors"},\n'
+            '  description="Inspect files"\n'
+            ')\n'
+            'sys.stdout(args["path"], suffix="|")\n'
+            'sys.stdout(args["--output"])\n'
+            'sys.stderr(args["--version"], suffix="|")\n'
+            'sys.stderr(args["--no-colors"])\n'
+            'sys.exit(7)\n'
+            'sys.stdout("unreachable")\n',
+            "inspect files.omi",
+        )
+        command = ("run", str(source), "--")
+        input_path = str(self.directory / "путь с пробелами")
+        output_path = str(self.directory / "output file")
+        result = omi(*command, "--no-colors", "--version", "v2", f"--output={output_path}", input_path)
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, f"{input_path}|{output_path}\n")
+        self.assertEqual(result.stderr, "v2|true\n")
+
+        result = omi(*command, "--", "--help")
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertEqual(result.stdout, "--help|null\n")
+        self.assertEqual(result.stderr, "null|false\n")
+
+        for help_flag in ("--help", "-h"):
+            result = omi(*command, help_flag)
+            self.assert_success(result)
+            self.assertIn("Inspect files", result.stdout)
+            self.assertIn("--no-colors", result.stdout)
+            self.assertEqual(result.stderr, "")
+
+        for arguments in ((), ("--output",), ("--out", output_path, input_path)):
+            with self.subTest(arguments=arguments):
+                result = omi(*command, *arguments)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("error:", result.stderr)
+
+        exit_source = self.source('@off lint\n@import "omi:system" as sys\nsys.exit()\n', "exit.omi")
+        self.assert_success(omi("run", str(exit_source)))
+
+    def test_cli_exec_array(self):
+        source = self.source(
+            '@off lint\n'
+            '@import "omi:system" as sys\n'
+            'const result: dict = sys.exec(sys.args())\n'
+            'sys.stdout(result.stdout, suffix="")\n'
+            'sys.stderr(result.stderr, suffix="")\n'
+            'sys.exit(result.code)\n',
+            "run child.omi",
+        )
+        child = self.directory / "дочерний процесс.py"
+        child.write_text(
+            "import json, sys\n"
+            "print(json.dumps(sys.argv[1:]))\n"
+            "print('child diagnostic', file=sys.stderr)\n"
+            "sys.exit(9)\n",
+            encoding="utf-8",
+        )
+        arguments = [str(self.directory / "path with spaces"), 'embedded "quote"', "a&b|c", "", "trail \\"]
+        result = omi("run", str(source), "--", sys.executable, str(child), *arguments)
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertEqual(json.loads(result.stdout), arguments)
+        self.assertTrue(result.stdout.endswith("\n"))
+        self.assertEqual(result.stderr, "child diagnostic\n")
+
+        for arguments, message in (([], "non-empty array"), (["unavailable-program.omi"], "Failed to execute command")):
+            with self.subTest(arguments=arguments):
+                result = omi("run", str(source), "--", *arguments)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(message, result.stdout + result.stderr)
+
+        shell_source = self.source(
+            '@off lint\n@import "omi:system" as sys\nsys.stdout(sys.exec("echo legacy"))\n',
+            "shell command.omi",
+        )
+        result = omi("run", str(shell_source))
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "legacy\n")
+
     def test_fmt_preserves_block_forms_and_normalizes_punctuation(self):
         source = (
             " func < T > choose (\n"

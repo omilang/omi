@@ -173,13 +173,12 @@ def run(fn, text, preserve_flags=False, lint_options=None, script_args=None, com
     context = Context("<program>")
     context.symbol_table = global_symbol_table
     loop = ensure_event_loop(context)
-    result = interpreter.visit(ast.node, context)
-
-    pending_err = None
-    if result.error is None and result.signal != "exception":
-        pending_err = run_pending_tasks(context)
-
-    if loop is not None and not loop.is_closed():
+    try:
+        result = interpreter.visit(ast.node, context)
+        pending_err = None
+        if result.error is None and result.signal != "exception":
+            pending_err = run_pending_tasks(context)
+    finally:
         pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
         if pending:
             for task in pending:
