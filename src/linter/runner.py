@@ -17,7 +17,6 @@ from src.nodes.control.asyncgroup import AsyncGroupNode
 from src.nodes.control.flow import CaseNode, MatchNode, PatternNode, TryNode
 from src.nodes.directives.setN import SetDirectiveNode
 from src.nodes.directives.typealiasN import TypeAliasNode
-from src.nodes.directives.useN import UseDirectiveNode
 from src.nodes.function.awaitN import AwaitNode
 from src.nodes.function.call import CallNode
 from src.nodes.function.funcdef import FuncDefNode
@@ -48,9 +47,9 @@ from src.nodes.types.traitdef import TraitDefNode
 from src.nodes.types.typeannotation import DictTypeAnnotation, TypeAnnotationNode
 from src.nodes.variables.access import VarAccessNode
 from src.nodes.variables.assign import VarAssignNode
-from src.run.source import read_source_file
+from src.run.source import find_local_module, read_source_file
 from src.var.builtin import BUILTIN_MODULES
-from src.var.keyword import FILE_FORMAT, TEST_FILE_EXTENSION
+from src.var.keyword import TEST_FILE_EXTENSION
 from src.var.lint import BUILTIN_SYMBOLS, DEFAULT_LINT_MAX_LINE_LENGTH, DEFAULT_RULES, LEVELS
 from src.var.type_system import CONCRETE_TYPE_NAMES
 
@@ -530,14 +529,7 @@ class LintAnalyzer:
                 )
             return False
 
-        current_fn = node.pos_start.fn
-        base_dir = os.path.dirname(os.path.abspath(current_fn)) if current_fn and current_fn != "<stdin>" else os.getcwd()
-        module_file = None
-        for ext in FILE_FORMAT:
-            candidate = os.path.join(base_dir, module_path + ext)
-            if os.path.isfile(candidate):
-                module_file = candidate
-                break
+        module_file = find_local_module(module_path, node.pos_start.fn)
         if module_file is None:
             self._issue(
                 "invalid-import",
@@ -548,63 +540,22 @@ class LintAnalyzer:
             )
             return False
 
-        if module_file in self._module_cache:
-            if not self._module_cache[module_file]:
-                self._issue(
-                    "invalid-import",
-                    LintLevel.ERROR,
-                    node.pos_start,
-                    node.pos_end,
-                    f"Module '{module_path}' does not declare '@use module'",
-                )
-            return False
+        if module_file not in self._module_cache:
+            try:
+                script = read_source_file(module_file)
+                tokens, error = Lexer(module_file, process(script)).make_tokens()
+                if error is None:
+                    error = Parser(tokens).parse().error
+                message = f"Error in module '{module_path}': {error.as_string()}" if error else None
+            except (OSError, UnicodeError):
+                message = f"Failed to load module '{module_path}'"
+            self._module_cache[module_file] = message
 
-        try:
-            script = read_source_file(module_file)
-            clean_script = process(script)
-            lexer = Lexer(module_file, clean_script)
-            tokens, error = lexer.make_tokens()
-            if error:
-                self._module_cache[module_file] = False
-                self._issue(
-                    "invalid-import",
-                    LintLevel.ERROR,
-                    node.pos_start,
-                    node.pos_end,
-                    f"Error in module '{module_path}': {error.as_string()}",
-                )
-                return False
-            parser = Parser(tokens)
-            ast = parser.parse()
-            if ast.error:
-                self._module_cache[module_file] = False
-                self._issue(
-                    "invalid-import",
-                    LintLevel.ERROR,
-                    node.pos_start,
-                    node.pos_end,
-                    f"Error in module '{module_path}': {ast.error.as_string()}",
-                )
-                return False
-            stmts = ast.node.element_nodes if isinstance(ast.node, BlockNode) else []
-            has_module_decl = any(isinstance(stmt, UseDirectiveNode) and stmt.directive.lower() == "module" for stmt in stmts)
-            self._module_cache[module_file] = has_module_decl
-            if not has_module_decl:
-                self._issue(
-                    "invalid-import",
-                    LintLevel.ERROR,
-                    node.pos_start,
-                    node.pos_end,
-                    f"Cannot import '{module_path}': file does not declare '@use module'",
-                )
-        except Exception:
-            self._module_cache[module_file] = False
+        message = self._module_cache[module_file]
+        if message:
             self._issue(
-                "invalid-import",
-                LintLevel.ERROR,
-                node.pos_start,
-                node.pos_end,
-                f"Failed to load module '{module_path}'",
+                "invalid-import", LintLevel.ERROR,
+                node.pos_start, node.pos_end, message,
             )
         return False
 
@@ -612,8 +563,6 @@ class LintAnalyzer:
         directive = node.directive.lower()
         if directive == "eval":
             self.context.eval_enabled = True
-        if directive == "module":
-            self.context.module_enabled = True
         return False
 
     def visit_TypeAliasNode(self, node):

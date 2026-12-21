@@ -28,6 +28,7 @@ from src.nodes.types.subscript import DictSubscriptNode, SliceNode, SubscriptAss
 from src.nodes.variables.access import VarAccessNode
 from src.nodes.variables.assign import VarAssignNode
 from src.tokens import Token
+from src.var.flags import VALID_DIRECTIVES
 from src.var.parser import COMPARISON_BIN_OPS, LOGICAL_BIN_OPS
 from src.var.token import (
     TT_INT,
@@ -787,6 +788,11 @@ class ParserExpressionsStatementsMixin:
                 self.advance()
 
                 directive_name = str(directive_tok.value).lower()
+                if directive_name not in VALID_DIRECTIVES:
+                    return res.failure(InvalidSyntaxError(
+                        directive_tok.pos_start, directive_tok.pos_end,
+                        f"Unknown directive '@use {directive_name}'",
+                    ))
                 value = None
                 has_as = False
 

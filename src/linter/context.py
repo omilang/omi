@@ -73,7 +73,6 @@ class LintContext:
     processed_line_offsets: List[int] = field(init=False)
     scope_stack: List[ScopeState] = field(default_factory=list)
     eval_enabled: bool = False
-    module_enabled: bool = False
     imported_modules: List[str] = field(default_factory=list)
 
     def __post_init__(self):

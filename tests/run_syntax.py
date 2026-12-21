@@ -104,6 +104,40 @@ class SyntaxTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn("Runtime Error", result.stdout)
 
+    def test_local_imports_execute_and_expose_names_under_alias(self):
+        for encoding in ("utf-8-sig", "cp1251"):
+            with self.subTest(encoding=encoding):
+                self.source('const label: string = "Оми"\n', "labels.omi", encoding=encoding)
+                self.source(
+                    '@import "labels" as labels\nprintln(labels.label)\nconst answer: int = 42\n',
+                    "library.omi",
+                )
+                path = self.source('@import "library" as lib\nprintln(lib.answer)\n')
+                self.assert_success(omi("lint", str(path), "--level=error"))
+                result = omi("run", str(path), cwd=ROOT)
+                self.assert_success(result)
+                self.assertEqual(result.stdout.splitlines(), ["Оми", "42"])
+
+        path = self.source('@import "library" as lib\nprintln(answer)\n')
+        result = omi("run", str(path), "--nolint")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("'answer' is not defined", result.stdout)
+
+    def test_import_failures_are_reported_by_lint_and_run(self):
+        self.source("const =\n", "broken.omi")
+        for module, message in (("absent", "not found"), ("broken", "Error in module")):
+            with self.subTest(module=module):
+                path = self.source(f'@import "{module}" as lib\nprintln(lib)\n')
+                for args in (("lint", str(path)), ("run", str(path), "--nolint")):
+                    result = omi(*args)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(message, result.stdout)
+
+    def test_old_module_directive_is_rejected(self):
+        result = omi("run", str(self.source("@use module\n")), "--nolint")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Unknown directive", result.stdout)
+
     def test_native_suites_are_discovered(self):
         result = omi("test", str(ROOT / "tests"), "--json", cwd=self.directory)
         self.assert_success(result)

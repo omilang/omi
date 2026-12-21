@@ -15,7 +15,7 @@ Omi is an interpreted language with runtime type checking, async execution, a bu
 - Interpreter visitors follow `visit_<NodeName>(self, node, context)` and return `RTResult`. Preserve the existing result contracts. Check errors explicitly before using returned values and propagate exceptions, returns, breaks, and continues. Use `RTResult.should_return()` when a visitor can receive a control-flow signal.
 - For syntax or AST changes, check the lexer, parser, interpreter, and linter as applicable. Preserve source positions for diagnostics. For runtime type changes, check `src/run/typecheck.py` and any corresponding lint diagnostics.
 - Type checking is enabled by default. `@use notypes` disables it, and `@use noasync` changes async behavior. When changing either feature, check the corresponding directive path.
-- User modules must declare `@use module`. Standard library modules use the `omi:` namespace and are registered in `BUILTIN_MODULES` in `src/var/builtin.py`. Use the shared source loader for files so UTF-8, UTF-8 with BOM, and CP1251 remain supported.
+- Local imports run the imported file and expose its declarations under the import alias. Standard library modules use the `omi:` namespace and are registered in `BUILTIN_MODULES` in `src/var/builtin.py`. Use the shared source loader for files so UTF-8, UTF-8 with BOM, and CP1251 remain supported.
 
 ## Verification
 

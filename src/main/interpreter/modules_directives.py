@@ -1,17 +1,15 @@
-import os
-
 import src.var.flags as runtime_flags
 from src.error.message.rt import RTError
 from src.main.symboltable import SymbolTable
 from src.preprocessor import process
 from src.run.context import Context
 from src.run.runtime import RTResult
-from src.run.source import read_source_file
+from src.run.source import find_local_module, read_source_file
 from src.values.function.enumvariant import EnumVariantConstructor
 from src.values.types.module import Module
 from src.values.types.number import Number
 from src.var.builtin import BUILTIN_MODULES
-from src.var.keyword import FILE_FORMAT, is_test_file
+from src.var.keyword import is_test_file
 
 
 class InterpreterModulesDirectivesMixin:
@@ -51,19 +49,7 @@ class InterpreterModulesDirectivesMixin:
                 context,
             ))
 
-        current_fn = node.pos_start.fn
-        if current_fn and current_fn != "<stdin>":
-            base_dir = os.path.dirname(os.path.abspath(current_fn))
-        else:
-            base_dir = os.getcwd()
-
-        module_file = None
-        for ext in FILE_FORMAT:
-            candidate = os.path.join(base_dir, module_path + ext)
-            if os.path.isfile(candidate):
-                module_file = candidate
-                break
-
+        module_file = find_local_module(module_path, node.pos_start.fn)
         if module_file is None:
             return res.failure(RTError(
                 node.pos_start,
@@ -84,7 +70,6 @@ class InterpreterModulesDirectivesMixin:
 
         from src.main.lexer import Lexer
         from src.main.parser.parser import Parser
-        from src.nodes.directives.useN import UseDirectiveNode
 
         clean_script = process(script)
 
@@ -105,19 +90,6 @@ class InterpreterModulesDirectivesMixin:
                 node.pos_start,
                 node.pos_end,
                 f"Error in module '{module_path}':\n" + ast.error.as_string(),
-                context,
-            ))
-
-        stmts = ast.node.element_nodes if hasattr(ast.node, "element_nodes") else []
-        has_module_decl = any(
-            isinstance(s, UseDirectiveNode) and s.directive.lower() == "module"
-            for s in stmts
-        )
-        if not has_module_decl:
-            return res.failure(RTError(
-                node.pos_start,
-                node.pos_end,
-                f"Cannot import '{module_path}': file does not declare '@use module'",
                 context,
             ))
 

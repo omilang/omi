@@ -20,7 +20,6 @@ VALID_DIRECTIVES = {
     "debug",
     "noecho",
     "eval",
-    "module",
     "notypes",
     "noasync",
     "nolint",
