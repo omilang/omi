@@ -106,11 +106,8 @@ def run(fn, text, preserve_flags=False, lint_options=None, script_args=None, com
     if not preserve_flags:
         keep_no_colors = flags.no_colors
         flags.debug = False
-        flags.noecho = False
+        flags.disabled_features.clear()
         flags.eval_enabled = False
-        flags.notypes = False
-        flags.noasync = False
-        flags.nolint = False
         flags.no_colors = keep_no_colors
         flags.use_json = False
         flags.use_fix = False
@@ -197,9 +194,7 @@ def run(fn, text, preserve_flags=False, lint_options=None, script_args=None, com
 
     file_flags = {
         'debug': flags.debug,
-        'noecho': flags.noecho,
+        'disabled_features': frozenset(flags.disabled_features),
         'eval': flags.eval_enabled,
-        'noasync': flags.noasync,
-        'nolint': flags.nolint,
     }
     return result.value, result.error, file_flags

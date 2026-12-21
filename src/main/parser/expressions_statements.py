@@ -3,6 +3,7 @@ from src.main.parser.helpers import sub_parse_expr
 from src.main.parser.result import ParseResult
 from src.nodes.block import BlockNode
 from src.nodes.control.flow import DeferNode, ThrowNode
+from src.nodes.directives.offN import OffDirectiveNode
 from src.nodes.directives.setN import SetDirectiveNode
 from src.nodes.directives.typealiasN import TypeAliasNode
 from src.nodes.directives.useN import UseDirectiveNode
@@ -28,7 +29,7 @@ from src.nodes.types.subscript import DictSubscriptNode, SliceNode, SubscriptAss
 from src.nodes.variables.access import VarAccessNode
 from src.nodes.variables.assign import VarAssignNode
 from src.tokens import Token
-from src.var.flags import VALID_DIRECTIVES
+from src.var.flags import DISABLABLE_FEATURES, VALID_DIRECTIVES
 from src.var.parser import COMPARISON_BIN_OPS, LOGICAL_BIN_OPS
 from src.var.token import (
     TT_INT,
@@ -772,6 +773,24 @@ class ParserExpressionsStatementsMixin:
 
                 return res.success(ImportNode(module_path_tok, alias_tok, pos_start, self.current_tok.pos_start.copy()))
 
+            if self.current_tok.matches(TT_IDENTIFIER, "off"):
+                res.register_advancement()
+                self.advance()
+                feature_tok = self.current_tok
+                if feature_tok.type not in (TT_IDENTIFIER, TT_KEYWORD) or feature_tok.value not in DISABLABLE_FEATURES:
+                    return res.failure(InvalidSyntaxError(
+                        feature_tok.pos_start, feature_tok.pos_end,
+                        f"Expected an '@off' feature ({', '.join(sorted(DISABLABLE_FEATURES))})",
+                    ))
+                res.register_advancement()
+                self.advance()
+                if self.current_tok.type not in (TT_NEWLINE, TT_E0F):
+                    return res.failure(InvalidSyntaxError(
+                        self.current_tok.pos_start, self.current_tok.pos_end,
+                        "Unexpected tokens after '@off' directive",
+                    ))
+                return res.success(OffDirectiveNode(feature_tok.value, pos_start, feature_tok.pos_end))
+
             if self.current_tok.matches(TT_KEYWORD, "use"):
                 res.register_advancement()
                 self.advance()
@@ -878,7 +897,7 @@ class ParserExpressionsStatementsMixin:
             return res.failure(InvalidSyntaxError(
                 self.current_tok.pos_start,
                 self.current_tok.pos_end,
-                "Expected 'import', 'use' or 'set' after '@'",
+                "Expected 'import', 'use', 'off' or 'set' after '@'",
             ))
 
         if self.current_tok.matches(TT_KEYWORD, "return"):

@@ -9,8 +9,29 @@ from src.var.token import (
     TT_IDENTIFIER,
     TT_INT,
     TT_KEYWORD,
+    TT_NEWLINE,
     TT_STRING,
 )
+
+
+def has_lint_off_directive(source):
+    if "lint" not in source:
+        return False
+
+    tokens, error = Lexer("<directive>", source).make_tokens()
+    if error:
+        return False
+
+    for index, token in enumerate(tokens[:-3]):
+        if token.type != TT_AT:
+            continue
+        off, feature, separator = tokens[index + 1:index + 4]
+        if (off.matches(TT_IDENTIFIER, "off") and feature.matches(TT_IDENTIFIER, "lint")
+                and separator.type in (TT_NEWLINE, TT_E0F)):
+            pos = token.pos_start
+            if not source[pos.idx - pos.col:pos.idx].strip():
+                return True
+    return False
 
 
 def process(source):

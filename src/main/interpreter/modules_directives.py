@@ -137,6 +137,10 @@ class InterpreterModulesDirectivesMixin:
         value = value.copy().set_pos(node.pos_start, node.pos_end).set_context(context)
         return res.success(value)
 
+    def visit_OffDirectiveNode(self, node, context):
+        runtime_flags.disabled_features.add(node.feature)
+        return RTResult().success(Number.null)
+
     def visit_UseDirectiveNode(self, node, context):
         directive = node.directive.lower()
         value = None if node.value is None else str(node.value).strip()
@@ -167,16 +171,8 @@ class InterpreterModulesDirectivesMixin:
 
         if directive == "debug":
             runtime_flags.debug = True
-        elif directive == "noecho":
-            runtime_flags.noecho = True
         elif directive == "eval":
             runtime_flags.eval_enabled = True
-        elif directive == "notypes":
-            runtime_flags.notypes = True
-        elif directive == "noasync":
-            runtime_flags.noasync = True
-        elif directive == "nolint":
-            runtime_flags.nolint = True
         elif directive == "json":
             runtime_flags.use_json = True
         elif directive == "fix":

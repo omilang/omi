@@ -7,6 +7,7 @@ import sys
 import src.var.flags as flags
 from src.linter import LintRunner
 from src.linter.context import LintOptions
+from src.preprocessor import has_lint_off_directive
 from src.run.run import run
 from src.run.source import read_source_file
 from src.run.test_runner import run_tests
@@ -106,10 +107,6 @@ def apply_use_directives_to_lint_options(source, file_path, lint_options):
                 merged.config_path = value
 
     return merged
-
-
-def uses_nolint(source):
-    return any(directive["name"] == "nolint" for directive in collect_use_directives(source))
 
 
 def apply_use_directives_to_test_flags(source, file_path, failfast, json_output, save_path):
@@ -296,7 +293,7 @@ def main(argv=None):
             print(f"Failed to load script \"{fn}\"\n{e}")
             return 1
 
-        run_lint = not run_nolint and not uses_nolint(script)
+        run_lint = not run_nolint and not has_lint_off_directive(script)
 
         if run_lint:
             try:
@@ -459,7 +456,7 @@ def main(argv=None):
                     print(f"Failed to load script \"{fn}\"\n{e}")
                     continue
 
-                run_lint = not run_nolint and not uses_nolint(script)
+                run_lint = not run_nolint and not has_lint_off_directive(script)
 
                 if run_lint:
                     try:

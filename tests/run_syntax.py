@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,7 +14,7 @@ OMI = [sys.executable, str(ROOT / "shell.py")]
 def omi(*args, cwd=ROOT, input_text=None):
     return subprocess.run(
         [*OMI, *args], cwd=cwd, input=input_text, capture_output=True, text=True,
-        encoding="utf-8", timeout=10,
+        encoding="utf-8", timeout=10, env={**os.environ, "PYTHONIOENCODING": "utf-8"},
     )
 
 
@@ -137,6 +138,65 @@ class SyntaxTests(unittest.TestCase):
         result = omi("run", str(self.source("@use module\n")), "--nolint")
         self.assertEqual(result.returncode, 1)
         self.assertIn("Unknown directive", result.stdout)
+
+    def test_off_lint_bypasses_automatic_lint_with_failfast(self):
+        path = self.source(
+            '@use failfast\n@off lint // Disable lint for this file\n@off types\n'
+            'const answer: int = "text"\nprintln(answer)\n'
+        )
+        result = omi("run", str(path))
+        self.assert_success(result)
+        self.assertEqual(result.stdout.strip(), "text")
+
+        result = omi(input_text=f'run "{path}"\n')
+        self.assertIn("text", result.stdout)
+        self.assertNotIn("type-mismatch", result.stdout)
+
+        result = omi("lint", str(path))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("type-mismatch", result.stdout)
+
+    def test_off_lint_in_comments_and_strings_does_not_skip_lint(self):
+        for text in ('/{\n@off lint\n}/', 'println("line\n@off lint\nline")'):
+            with self.subTest(text=text):
+                path = self.source(
+                    f'@use failfast\n@off types\n{text}\nconst answer: int = "text"\nprintln(answer)\n'
+                )
+                result = omi("run", str(path))
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("type-mismatch", result.stdout)
+
+    def test_off_async_executes_a_call_synchronously(self):
+        path = self.source(
+            '@off async\nasync func value(): int -> 7\n'
+            'const answer: int = async value()\nprintln(answer)\n'
+        )
+        result = omi("run", str(path))
+        self.assert_success(result)
+        self.assertIn("@off async", result.stdout)
+        self.assertEqual(result.stdout.splitlines()[-1], "7")
+
+    def test_off_echo_is_reset_for_the_next_file(self):
+        muted = self.source('@off echo\nprintln("muted")\n', "muted.omi")
+        audible = self.source('println("audible")\n', "audible.omi")
+        result = omi("run", str(muted))
+        self.assert_success(result)
+        self.assertEqual(result.stdout, "")
+
+        result = omi(input_text='run muted.omi\nrun audible.omi\n', cwd=self.directory)
+        self.assertIn("audible", result.stdout)
+        self.assertNotIn("muted", result.stdout)
+
+    def test_old_disable_directives_and_invalid_off_forms_are_rejected(self):
+        for directive in (
+            "@use notypes", "@use noecho", "@use noasync", "@use nolint",
+            "@off", "@off unknown", "@off lint as true",
+        ):
+            with self.subTest(directive=directive):
+                path = self.source(directive + "\n")
+                result = omi("lint", str(path), "--json")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(json.loads(result.stdout)["issues"][0]["rule"], "syntax-error")
 
     def test_native_suites_are_discovered(self):
         result = omi("test", str(ROOT / "tests"), "--json", cwd=self.directory)
