@@ -31,6 +31,22 @@ class SyntaxTests(unittest.TestCase):
     def assert_success(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_prefer_const_fixes_only_declarations_in_loop_bodies(self):
+        path = self.source(
+            "for index = 1 to 3:\n"
+            "    var<int> value = index\n"
+            "    println(value)\n"
+            "end\n"
+            "for outer = 1 to 3: if outer > 0: var<int> inner = outer\n"
+            "println(inner)\n"
+        )
+        result = omi("lint", str(path), "--fix", "--json", "--rules=prefer-const")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        issues = json.loads(result.stdout)["issues"]
+        self.assertEqual(len(issues), 2)
+        self.assertIn("for index = 1 to 3:\n    const<int> value", path.read_text())
+        self.assertIn("for outer = 1 to 3: if outer > 0: const<int> inner", path.read_text())
+
     def test_native_suites_are_discovered(self):
         result = omi("test", str(ROOT / "tests"), "--json", cwd=self.directory)
         self.assert_success(result)

@@ -1048,6 +1048,7 @@ class ParserExpressionsStatementsMixin:
         res = ParseResult()
 
         if self.current_tok.matches(TT_KEYWORD, "var"):
+            declaration_tok = self.current_tok
             res.register_advancement()
             self.advance()
 
@@ -1087,14 +1088,14 @@ class ParserExpressionsStatementsMixin:
                         self.current_tok.pos_end,
                         "Expected '=' after variable name (or add a type annotation to declare without value)",
                     ))
-                return res.success(VarAssignNode(var_name, None, type_ann))
+                return res.success(VarAssignNode(var_name, None, type_ann, declaration_tok=declaration_tok))
 
             res.register_advancement()
             self.advance()
             expr = res.register(self.expr())
             if res.error:
                 return res
-            return res.success(VarAssignNode(var_name, expr, type_ann))
+            return res.success(VarAssignNode(var_name, expr, type_ann, declaration_tok=declaration_tok))
 
         if self.current_tok.matches(TT_KEYWORD, "const"):
             res.register_advancement()

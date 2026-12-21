@@ -210,10 +210,15 @@ class LintAnalyzer:
                     fix_end=line_end,
                     replacement="",
                 )
-            if symbol.kind == "var" and not symbol.is_const and symbol.assigned_count == 1 and symbol.used:
-                line_start, _ = self.context.line_bounds(symbol.pos_start.ln)
-                line = self.context.get_line(symbol.pos_start)
-                leading_ws = len(line) - len(line.lstrip(" \t"))
+            declaration = symbol.node
+            if (isinstance(declaration, VarAssignNode) and declaration.declaration_tok is not None
+                    and declaration.value_node is not None and not symbol.is_const
+                    and symbol.assigned_count == 1 and symbol.used):
+                position = declaration.declaration_tok.pos_start
+                line_start, _ = self.context.line_bounds(position.ln)
+                fix_start = line_start + position.col
+                if self.context.get_line(position) != self.context.get_processed_line(position):
+                    fix_start = None
                 self._issue(
                     "prefer-const",
                     LintLevel.WARNING,
@@ -221,8 +226,8 @@ class LintAnalyzer:
                     symbol.pos_start,
                     f"Variable '{symbol.name}' is never reassigned; use const",
                     suggestion=f"Consider changing '{symbol.name}' to const",
-                    fix_start=line_start + leading_ws,
-                    fix_end=line_start + leading_ws + 3,
+                    fix_start=fix_start,
+                    fix_end=fix_start + 3 if fix_start is not None else None,
                     replacement="const",
                 )
 
