@@ -25,7 +25,7 @@ def _extract_no_colors(args):
     filtered = []
     disabled = False
     for arg in args:
-        if arg == "--nocolors":
+        if arg in ("--no-colors", "--nocolors"):
             disabled = True
             continue
         filtered.append(arg)
@@ -142,7 +142,7 @@ def parse_test_flags(args):
     while i < len(args):
         arg = args[i]
 
-        if arg == "--failfast":
+        if arg in ("--fail-fast", "--failfast"):
             failfast = True
         elif arg == "--json":
             json_output = True
@@ -180,7 +180,7 @@ def parse_lint_flags(args):
             fix = True
         elif arg == "--json":
             json_output = True
-        elif arg == "--failfast":
+        elif arg in ("--fail-fast", "--failfast"):
             failfast = True
         elif arg.startswith("--level="):
             value = arg.split("=", 1)[1].strip()
@@ -230,10 +230,8 @@ def parse_run_arguments(args):
             break
         if parsing_flags and token == "--lint":
             pass
-        elif parsing_flags and token == "--nolint":
+        elif parsing_flags and token in ("--no-lint", "--nolint"):
             run_nolint = True
-        elif parsing_flags and token in ("--fix", "--json", "--failfast"):
-            lint_flag_tokens.append(token)
         elif parsing_flags and (token.startswith("--level=") or token.startswith("--rules=") or token.startswith("--config=")):
             lint_flag_tokens.append(token)
         elif parsing_flags and token == "--config":
@@ -495,7 +493,7 @@ def main(argv=None):
                     continue
 
                 if len(command_tokens) < 2:
-                    print("Usage: test <file.test.omi|directory> [--failfast] [--json] [--save[=path]]")
+                    print("Usage: test <file.test.omi|directory> [--fail-fast] [--json] [--save[=path]]")
                     continue
 
                 target = command_tokens[1]

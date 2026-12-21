@@ -28,18 +28,18 @@ FLAGS
   --version | -v   Print the Omi version and exit
   --help    | -h   Show this help message and exit
   --debug   | -d   Print the parsed AST result after execution
-  --nocolors       Disable ANSI colors in all output (errors, lint, tests, logs)
+  --no-colors      Disable ANSI colors in all output (errors, lint, tests, logs)
   run
-  --nolint         Disable lint before execution
+  --no-lint        Disable lint before execution
   lint
   --fix            Apply auto-fixes when possible
   --json           Print lint report as JSON
-  --failfast       Stop after lint errors when used with run --lint
+  --fail-fast      Stop after lint errors when used with run --lint
   --level=<name>   Filter by severity level
   --rules=<list>   Comma-separated list of rule names
   --config[=path]  Load lint config from .omilint or the provided path
   test
-  --failfast       Stop after first failed test
+  --fail-fast      Stop after first failed test
   --json           Print test report as JSON
   --save[=path]    Save JSON report to file
 

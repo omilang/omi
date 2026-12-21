@@ -50,7 +50,7 @@ class SyntaxTests(unittest.TestCase):
 
     def test_old_iterable_loop_is_rejected(self):
         path = self.source("for item to [1, 2]: println(item)\n")
-        result = omi("run", str(path), "--nolint")
+        result = omi("run", str(path), "--no-lint")
         self.assertEqual(result.returncode, 1)
         self.assertIn("'in' for iterable form", result.stdout)
 
@@ -58,7 +58,7 @@ class SyntaxTests(unittest.TestCase):
         for separator in ("", ":"):
             with self.subTest(separator=separator):
                 path = self.source(f"if true{separator}\n    println(1)\n")
-                result = omi("run", str(path), "--nolint")
+                result = omi("run", str(path), "--no-lint")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("Expected 'end'", result.stdout)
 
@@ -72,7 +72,7 @@ class SyntaxTests(unittest.TestCase):
         for separator in (" ", "; "):
             with self.subTest(separator=separator):
                 path = self.source(f"if true{separator}println(1)\n")
-                result = omi("run", str(path), "--nolint")
+                result = omi("run", str(path), "--no-lint")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("Expected ':' or a new line", result.stdout)
 
@@ -101,7 +101,7 @@ class SyntaxTests(unittest.TestCase):
         ):
             with self.subTest(source=source):
                 path = self.source(source + "\n")
-                result = omi("run", str(path), "--nolint")
+                result = omi("run", str(path), "--no-lint")
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn("Runtime Error", result.stdout)
 
@@ -120,7 +120,7 @@ class SyntaxTests(unittest.TestCase):
                 self.assertEqual(result.stdout.splitlines(), ["Оми", "42"])
 
         path = self.source('@import "library" as lib\nprintln(answer)\n')
-        result = omi("run", str(path), "--nolint")
+        result = omi("run", str(path), "--no-lint")
         self.assertEqual(result.returncode, 1)
         self.assertIn("'answer' is not defined", result.stdout)
 
@@ -129,13 +129,13 @@ class SyntaxTests(unittest.TestCase):
         for module, message in (("absent", "not found"), ("broken", "Error in module")):
             with self.subTest(module=module):
                 path = self.source(f'@import "{module}" as lib\nprintln(lib)\n')
-                for args in (("lint", str(path)), ("run", str(path), "--nolint")):
+                for args in (("lint", str(path)), ("run", str(path), "--no-lint")):
                     result = omi(*args)
                     self.assertEqual(result.returncode, 1)
                     self.assertIn(message, result.stdout)
 
     def test_old_module_directive_is_rejected(self):
-        result = omi("run", str(self.source("@use module\n")), "--nolint")
+        result = omi("run", str(self.source("@use module\n")), "--no-lint")
         self.assertEqual(result.returncode, 1)
         self.assertIn("Unknown directive", result.stdout)
 

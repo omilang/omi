@@ -20,4 +20,4 @@ Omi is an interpreted language with runtime type checking, async execution, a bu
 ## Verification
 
 - Run native tests with `python shell.py test tests` or pass a specific `.test.omi` file. The directory command discovers native suites only. Run relevant Python runners separately and check that native suites were actually discovered.
-- `python shell.py run <file.omi>` lints before execution by default. Use `--nolint` to isolate runtime behavior. Use `python shell.py lint <target>` to verify static analysis and `python shell.py --help` for current CLI options.
+- `python shell.py run <file.omi>` lints before execution by default. Use `--no-lint` to isolate runtime behavior. Use `python shell.py lint <target>` to verify static analysis and `python shell.py --help` for current CLI options.

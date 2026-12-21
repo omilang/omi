@@ -385,11 +385,11 @@ def run_tests(path, failfast=False, json_output=False, save_path=None):
         if not json_output:
             print(_color(summary, _Colors.RED))
             if stopped_early:
-                print(_color("Stopped early because --failfast is enabled", _Colors.YELLOW))
+                print(_color("Stopped early because --fail-fast is enabled", _Colors.YELLOW))
         return 1
 
     if not json_output:
         print(_color(summary, _Colors.GREEN))
         if stopped_early:
-            print(_color("Stopped early because --failfast is enabled", _Colors.YELLOW))
+            print(_color("Stopped early because --fail-fast is enabled", _Colors.YELLOW))
     return 0
