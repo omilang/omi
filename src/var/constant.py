@@ -11,7 +11,7 @@ SOURCE_FILE_ENCODINGS = (
     "cp1251",
 )
 
-VERSION = "1.6.0"
+VERSION = "2.0.0"
 
 HELP_TEXT = f"""\
 Omi {VERSION}
