@@ -86,6 +86,7 @@ class ParserTypesMixin:
                 "Size constraint (...) is only allowed for array type annotations",
             ))
 
+        self._mark_layout("attached")
         res.register_advancement()
         self.advance()
 
@@ -149,6 +150,7 @@ class ParserTypesMixin:
             self.advance()
 
         if self.current_tok.type == TT_LT:
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
             type_args = []
@@ -165,6 +167,7 @@ class ParserTypesMixin:
                 return res.failure(InvalidSyntaxError(
                     self.current_tok.pos_start, self.current_tok.pos_end, "Expected '>' after type arguments",
                 ))
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
             name = f"{name}<{', '.join(type_args)}>"
@@ -201,6 +204,7 @@ class ParserTypesMixin:
         if self.current_tok.type != TT_LT:
             return res.success([])
 
+        self._mark_layout("generic")
         res.register_advancement()
         self.advance()
         type_params = []
@@ -223,6 +227,7 @@ class ParserTypesMixin:
             return res.failure(InvalidSyntaxError(
                 self.current_tok.pos_start, self.current_tok.pos_end, "Expected '>' after type parameters",
             ))
+        self._mark_layout("generic")
         res.register_advancement()
         self.advance()
         return res.success(type_params)
@@ -316,6 +321,7 @@ class ParserTypesMixin:
 
         type_params = []
         if self.current_tok.type == TT_LT:
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
 
@@ -351,6 +357,7 @@ class ParserTypesMixin:
                     self.current_tok.pos_end,
                     "Expected '>' to close type parameters",
                 ))
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
 
@@ -402,6 +409,7 @@ class ParserTypesMixin:
 
             payload_type = None
             if self.current_tok.type == TT_LPAREN:
+                self._mark_layout("attached")
                 res.register_advancement()
                 self.advance()
 
@@ -470,6 +478,7 @@ class ParserTypesMixin:
 
         type_params = []
         if self.current_tok.type == TT_LT:
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
 
@@ -505,6 +514,7 @@ class ParserTypesMixin:
                     self.current_tok.pos_end,
                     "Expected '>' to close type parameters",
                 ))
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
 

@@ -455,6 +455,7 @@ class ParserExpressionsStatementsMixin:
 
             elif self.current_tok.type == TT_LSQUARE:
                 pos_start = self.current_tok.pos_start.copy()
+                self._mark_layout("attached")
                 res.register_advancement()
                 self.advance()
 
@@ -473,6 +474,7 @@ class ParserExpressionsStatementsMixin:
                         return res
 
                 if self.current_tok.type == TT_COLON:
+                    self._mark_layout("slice")
                     res.register_advancement()
                     self.advance()
 
@@ -500,6 +502,7 @@ class ParserExpressionsStatementsMixin:
                 atom = DictSubscriptNode(atom, index, pos_start, pos_end)
 
         if self.current_tok.type == TT_LPAREN:
+            self._mark_layout("attached")
             res.register_advancement()
             self.advance()
             self._skip_line_breaks(res)
@@ -566,6 +569,7 @@ class ParserExpressionsStatementsMixin:
             op_tok = self.current_tok
             if not self._is_incdec_target(atom):
                 return res.failure(self._incdec_target_error(op_tok, True))
+            self._mark_layout("postfix")
             res.register_advancement()
             self.advance()
             return res.success(IncDecNode(atom, op_tok, True))
@@ -577,6 +581,7 @@ class ParserExpressionsStatementsMixin:
         tok = self.current_tok
 
         if tok.type in INC_DEC_OPS:
+            self._mark_layout("prefix")
             res.register_advancement()
             self.advance()
             target = res.register(self.call())
@@ -587,6 +592,7 @@ class ParserExpressionsStatementsMixin:
             return res.success(IncDecNode(target, tok, False))
 
         if tok.type in (TT_PLUS, TT_MINUS):
+            self._mark_layout("prefix")
             res.register_advancement()
             self.advance()
             factor = res.register(self.factor())
@@ -630,6 +636,15 @@ class ParserExpressionsStatementsMixin:
         finally:
             self.continued_expression_depth = depth
 
+    def _block_statements(self):
+        start_index = self.tok_idx
+        if start_index and self.tokens[start_index - 1].type == TT_NEWLINE:
+            start_index -= 1
+        result = self.statements()
+        if not result.error:
+            self._mark_body_layout(start_index)
+        return result
+
     def _parse_statement_lines(self):
         res = ParseResult()
         statements = []
@@ -657,8 +672,10 @@ class ParserExpressionsStatementsMixin:
 
             if not more_statements:
                 break
+            checkpoint = len(self.layout or ())
             statement = res.try_register(self.statement())
             if not statement:
+                self._restore_layout(checkpoint)
                 self.reverse(res.to_reverse_count)
                 more_statements = False
                 continue
@@ -904,8 +921,10 @@ class ParserExpressionsStatementsMixin:
             res.register_advancement()
             self.advance()
 
+            checkpoint = len(self.layout or ())
             expr = res.try_register(self.expr())
             if not expr:
+                self._restore_layout(checkpoint)
                 self.reverse(res.to_reverse_count)
             return res.success(ReturnNode(expr, pos_start, self.current_tok.pos_start.copy()))
 
@@ -936,6 +955,7 @@ class ParserExpressionsStatementsMixin:
 
             type_params = []
             if self.current_tok.type == TT_LT:
+                self._mark_layout("generic")
                 res.register_advancement()
                 self.advance()
 
@@ -971,6 +991,7 @@ class ParserExpressionsStatementsMixin:
                         self.current_tok.pos_end,
                         "Expected '>' to close type parameters",
                     ))
+                self._mark_layout("generic")
                 res.register_advancement()
                 self.advance()
 
@@ -1192,6 +1213,7 @@ class ParserExpressionsStatementsMixin:
             return res.failure(InvalidSyntaxError(
                 self.current_tok.pos_start, self.current_tok.pos_end, "Expected '('",
             ))
+        self._mark_layout("attached")
         res.register_advancement()
         self.advance()
         self._skip_line_breaks(res)
@@ -1251,7 +1273,7 @@ class ParserExpressionsStatementsMixin:
 
     def _parse_function_block(self, is_async):
         res = ParseResult()
-        body = res.register(self._parse_with_async_scope(self.statements, is_async))
+        body = res.register(self._parse_with_async_scope(self._block_statements, is_async))
         if res.error:
             return res
         if not self.current_tok.matches(TT_KEYWORD, "end"):
@@ -1268,6 +1290,7 @@ class ParserExpressionsStatementsMixin:
             return res.success(None)
 
         start_index = self.tok_idx
+        checkpoint = len(self.layout or ())
         res.register_advancement()
         self.advance()
         annotation = res.register(self.parse_type_annotation())
@@ -1282,6 +1305,7 @@ class ParserExpressionsStatementsMixin:
                 if not res.error:
                     return res.success((annotation, body))
 
+        self._restore_layout(checkpoint)
         self.tok_idx = start_index
         self.update_current_tok()
         return ParseResult().success(None)

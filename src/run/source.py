@@ -1,3 +1,4 @@
+from codecs import BOM_UTF8
 import os
 
 from src.var.constant import SOURCE_FILE_ENCODINGS
@@ -5,12 +6,20 @@ from src.var.keyword import FILE_FORMAT
 
 
 def read_source_file(path):
+    source, _ = read_source_file_with_encoding(path)
+    return source.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def read_source_file_with_encoding(path):
     last_decode_error = None
+    with open(path, "rb") as handle:
+        contents = handle.read()
 
     for encoding in SOURCE_FILE_ENCODINGS:
+        if encoding == "utf-8-sig" and not contents.startswith(BOM_UTF8):
+            continue
         try:
-            with open(path, "r", encoding=encoding) as f:
-                return f.read()
+            return contents.decode(encoding), encoding
         except UnicodeDecodeError as exc:
             last_decode_error = exc
 

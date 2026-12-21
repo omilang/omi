@@ -16,8 +16,9 @@ from src.var.token import (
 
 
 class ParserBaseMixin:
-    def __init__(self, tokens):
+    def __init__(self, tokens, layout=None):
         self.tokens = tokens
+        self.layout = layout
         self.tok_idx = -1
         self.function_async_depth = 0
         first_fn = None
@@ -44,6 +45,20 @@ class ParserBaseMixin:
 
     def _is_line_break(self, token):
         return token.type == TT_NEWLINE and token.pos_start.ftxt[token.pos_start.idx] == "\n"
+
+    def _mark_layout(self, role):
+        if self.layout is not None:
+            position = self.current_tok.pos_start.idx
+            self.layout.append((role, position, position))
+
+    def _mark_body_layout(self, start_index):
+        if self.layout is not None:
+            start = self.tokens[start_index].pos_start.idx
+            self.layout.append(("body", start, self.current_tok.pos_start.idx))
+
+    def _restore_layout(self, checkpoint):
+        if self.layout is not None:
+            del self.layout[checkpoint:]
 
     def _skip_line_breaks(self, res):
         while self._is_line_break(self.current_tok):

@@ -26,11 +26,172 @@ class SyntaxTests(unittest.TestCase):
 
     def source(self, text, name="main.omi", encoding="utf-8"):
         path = self.directory / name
-        path.write_text(text, encoding=encoding)
+        path.write_text(text, encoding=encoding, newline="")
         return path
 
     def assert_success(self, result):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_fmt_preserves_block_forms_and_normalizes_punctuation(self):
+        source = (
+            " func < T > choose (\n"
+            "first : T,second : T\n"
+            "   ) : T :\n"
+            "if first<second\n"
+            "return   first\n"
+            " else : return second\n"
+            " end\n"
+            "  end\n\n"
+            " for item in [ 2 , 3 ] :\n"
+            "// Loop body  \n"
+            "  println ( item )\n"
+            "end\n"
+            "const ids : [ int ] ( 3 )=[1, 2,3]\n"
+            "const result=ids [ 0 : - 1 ] ; println( - -result[ 0 ] )\n"
+            "  if true : ; println ( 7 ) ; end\n"
+        )
+        expected = (
+            "func<T> choose(\n"
+            "    first: T, second: T\n"
+            "): T:\n"
+            "    if first < second\n"
+            "        return first\n"
+            "    else: return second\n"
+            "    end\n"
+            "end\n\n"
+            "for item in [2, 3]:\n"
+            "    // Loop body  \n"
+            "    println(item)\n"
+            "end\n"
+            "const ids: [int](3) = [1, 2, 3]\n"
+            "const result = ids[0:-1]; println(- -result[0])\n"
+            "if true:; println(7); end\n"
+        )
+        path = self.source(source)
+        check = omi("fmt", str(path), "--check")
+        self.assertEqual(check.returncode, 2, check.stderr)
+        self.assertEqual(check.stdout.splitlines(), [str(path)])
+        self.assertEqual(path.read_bytes(), source.encode())
+        result = omi("fmt", str(path))
+        self.assert_success(result)
+        self.assertEqual(result.stdout.splitlines(), [
+            f"Formatted: {path}", "Summary: 1 formatted, 0 unchanged, 0 failed",
+        ])
+        self.assertEqual(path.read_text(), expected)
+
+        before = path.stat().st_mtime_ns
+        check = omi("fmt", str(path), "--check")
+        self.assert_success(check)
+        self.assertEqual(check.stdout, "")
+        result = omi("fmt", str(path))
+        self.assert_success(result)
+        self.assertEqual(result.stdout.strip(), "Summary: 0 formatted, 1 unchanged, 0 failed")
+        self.assertEqual(path.stat().st_mtime_ns, before)
+
+    def test_fmt_preserves_substitutions_directives_and_literal_contents(self):
+        source = (
+            "@set obj.field as 7\n"
+            "@set if as F\n"
+            "   F  true :\n"
+            "  @off    lint  \n"
+            " /{ Unchanged\n  indented comment  \n}/\n"
+            '  println ( "  ~(1  +  2)\n  indented string  " )//Keep  spacing  \n'
+            "  println( obj . field , obj.field )\n"
+            "  end"
+        )
+        expected = (
+            "@set obj.field as 7\n"
+            "@set if as F\n"
+            "F true:\n"
+            "    @off    lint  \n"
+            "    /{ Unchanged\n  indented comment  \n}/\n"
+            '    println("  ~(1  +  2)\n  indented string  ") //Keep  spacing  \n'
+            "    println(obj . field, obj.field)\n"
+            "end"
+        )
+        path = self.source(source)
+        self.assert_success(omi("fmt", str(path)))
+        self.assertEqual(path.read_bytes(), expected.encode())
+        self.assert_success(omi("fmt", str(path), "--check"))
+
+    def test_fmt_accepts_source_that_lexes_after_preprocessing(self):
+        prefix = '@set X as "}/"\n/{ X ; "\n'
+        path = self.source(prefix + "   println(  2 )\n")
+        self.assert_success(omi("fmt", str(path)))
+        self.assertEqual(path.read_text(), prefix + "println(2)\n")
+        self.assert_success(omi("fmt", str(path), "--check"))
+
+    def test_fmt_preserves_encodings_and_mixed_line_endings(self):
+        for encoding in ("utf-8", "utf-8-sig", "cp1251"):
+            with self.subTest(encoding=encoding):
+                original = ' if true\r\nprintln ( "Оми" )\n end\r  println(  2 )'
+                expected = 'if true\r\n    println("Оми")\nend\rprintln(2)'
+                path = self.directory / "encoding.omi"
+                path.write_bytes(original.encode(encoding))
+                self.assert_success(omi("fmt", str(path)))
+                self.assertEqual(path.read_bytes(), expected.encode(encoding))
+                self.assert_success(omi("fmt", str(path), "--check"))
+
+    def test_fmt_discovers_nested_omi_files_and_skips_links(self):
+        project = self.directory / "project"
+        nested = project / "nested"
+        nested.mkdir(parents=True)
+        main_path = self.source("println( 4 )\n", "project/a.omi")
+        test_path = self.source(
+            'suite "Nested":\ntest "Example":\nexpect   true\nend\nend\n',
+            "project/nested/c.test.omi",
+        )
+        other = self.source("println( 5 )\n", "project/nested/notes.txt")
+        outside = self.source("println( 6 )\n", "outside.omi")
+        elsewhere = self.directory / "elsewhere"
+        elsewhere.mkdir()
+        outside_suite = self.source("println( 7 )\n", "elsewhere/unrelated.omi")
+        try:
+            (project / "linked.omi").symlink_to(outside)
+            (project / "linked-directory").symlink_to(elsewhere, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            pass
+
+        result = omi("fmt", str(project), "--check")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [str(main_path), str(test_path)])
+        self.assertIn("expect   true", test_path.read_text())
+        self.assert_success(omi("fmt", str(project)))
+        self.assertEqual(main_path.read_text(), "println(4)\n")
+        self.assertEqual(
+            test_path.read_text(),
+            'suite "Nested":\n    test "Example":\n        expect true\n    end\nend\n',
+        )
+        self.assertEqual(other.read_text(), "println( 5 )\n")
+        self.assertEqual(outside.read_text(), "println( 6 )\n")
+        self.assertEqual(outside_suite.read_text(), "println( 7 )\n")
+        self.assert_success(omi("fmt", str(project), "--check"))
+
+    def test_fmt_errors_take_priority_and_other_files_are_processed(self):
+        empty = self.directory / "empty"
+        empty.mkdir()
+        self.assert_success(omi("fmt", str(empty), "--check"))
+        self.assert_success(omi("fmt", str(empty)))
+
+        broken = self.source("if true\nprintln( 5 )\n", "a.omi")
+        good = self.source("println( 6 )\n", "b.omi")
+        result = omi("fmt", str(self.directory), "--check")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Expected 'end'", result.stderr)
+        self.assertIn(str(broken), result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [str(good)])
+        self.assertEqual(good.read_text(), "println( 6 )\n")
+
+        result = omi("fmt", str(self.directory))
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.splitlines(), [
+            f"Formatted: {good}", "Summary: 1 formatted, 0 unchanged, 1 failed",
+        ])
+        self.assertEqual(broken.read_text(), "if true\nprintln( 5 )\n")
+        self.assertEqual(good.read_text(), "println(6)\n")
+
+        for arguments in ((), (str(good), "--unknown"), (str(self.directory / "missing.omi"),)):
+            self.assertEqual(omi("fmt", *arguments).returncode, 1)
 
     def test_prefer_const_fixes_only_declarations_in_loop_bodies(self):
         path = self.source(

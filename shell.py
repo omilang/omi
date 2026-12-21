@@ -8,6 +8,7 @@ import src.var.flags as flags
 from src.linter import LintRunner
 from src.linter.context import LintOptions
 from src.preprocessor import has_lint_off_directive
+from src.run.format_runner import run_format
 from src.run.run import run
 from src.run.source import read_source_file
 from src.run.test_runner import run_tests
@@ -268,6 +269,9 @@ def main(argv=None):
         return 0
 
     cli_tokens = args
+
+    if cli_tokens and cli_tokens[0] == "fmt":
+        return run_format(cli_tokens[1:])
 
     if len(cli_tokens) >= 2 and cli_tokens[0] == "run":
         fn = cli_tokens[1]

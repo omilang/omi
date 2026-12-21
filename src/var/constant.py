@@ -22,6 +22,7 @@ USAGE
   omi run <file.omi> [flags] [--] [args...]
   omi test <file.test.omi|directory> [flags]
   omi lint <file.omi|directory> [flags]
+  omi fmt <file.omi|directory> [--check]
   
 FLAGS
   main
@@ -38,6 +39,8 @@ FLAGS
   --level=<name>   Filter by severity level
   --rules=<list>   Comma-separated list of rule names
   --config[=path]  Load lint config from .omilint or the provided path
+  fmt
+  --check          List files that need formatting and exit with code 2
   test
   --fail-fast      Stop after first failed test
   --json           Print test report as JSON

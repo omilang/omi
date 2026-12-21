@@ -46,7 +46,7 @@ class ParserControlMixin:
             block_body = self.current_tok.type == TT_NEWLINE
             multiline = multiline or block_body
             if block_body:
-                body = res.register(self.statements())
+                body = res.register(self._block_statements())
             else:
                 body = res.register(self.statement())
             if res.error:
@@ -89,7 +89,7 @@ class ParserControlMixin:
             if self.current_tok.type == TT_NEWLINE:
                 res.register_advancement()
                 self.advance()
-                body = res.register(self.statements())
+                body = res.register(self._block_statements())
                 if res.error:
                     return None
             else:
@@ -185,6 +185,7 @@ class ParserControlMixin:
             self.advance()
 
             if self.current_tok.type == TT_LPAREN:
+                self._mark_layout("attached")
                 res.register_advancement()
                 self.advance()
 
@@ -247,6 +248,7 @@ class ParserControlMixin:
             return res
 
         cases = []
+        body_start = self.tok_idx
         while self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
             self.advance()
@@ -267,7 +269,7 @@ class ParserControlMixin:
             if self.current_tok.type == TT_NEWLINE:
                 res.register_advancement()
                 self.advance()
-                body = res.register(self.statements())
+                body = res.register(self._block_statements())
                 if res.error:
                     return res
             else:
@@ -282,6 +284,7 @@ class ParserControlMixin:
                 self.advance()
 
             if self.current_tok.matches(TT_KEYWORD, "end"):
+                self._mark_body_layout(body_start)
                 res.register_advancement()
                 self.advance()
                 return res.success(MatchNode(expr, cases, pos_start, self.current_tok.pos_end.copy()))
@@ -300,6 +303,7 @@ class ParserControlMixin:
                 "Expected 'case' or 'end' in match expression",
             ))
 
+        self._mark_body_layout(body_start)
         res.register_advancement()
         self.advance()
 
@@ -383,7 +387,7 @@ class ParserControlMixin:
             res.register_advancement()
             self.advance()
 
-            body = res.register(self.statements())
+            body = res.register(self._block_statements())
             if res.error:
                 return res
 
@@ -430,7 +434,7 @@ class ParserControlMixin:
             res.register_advancement()
             self.advance()
 
-            body = res.register(self.statements())
+            body = res.register(self._block_statements())
             if res.error:
                 return res
 
@@ -516,6 +520,7 @@ class ParserControlMixin:
 
         params = {}
         if self.current_tok.type == TT_LPAREN:
+            self._mark_layout("attached")
             res.register_advancement()
             self.advance()
 
@@ -579,7 +584,7 @@ class ParserControlMixin:
         res.register_advancement()
         self.advance()
 
-        body = res.register(self._parse_with_async_scope(self.statements, True))
+        body = res.register(self._parse_with_async_scope(self._block_statements, True))
         if res.error:
             return res
 

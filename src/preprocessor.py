@@ -38,11 +38,13 @@ def has_lint_off_directive(source):
 
 
 def process(source):
-    lines = source.split('\n')
-    substitutions = []
-    clean_lines = []
+    return '\n'.join(iter_processed_lines(source))
 
-    for line in lines:
+
+def iter_processed_lines(source):
+    substitutions = []
+
+    for line in source.split('\n'):
         stripped = line.strip()
         parsed_set = _parse_set_directive(stripped)
 
@@ -56,15 +58,13 @@ def process(source):
                 pat = re.compile(r'\b' + re.escape(rhs) + r'\b')
                 substitutions.append((pat, lhs))
 
-            clean_lines.append(line)
+            yield line
 
         elif stripped.startswith('@'):
-            clean_lines.append(line)
+            yield line
 
         else:
-            clean_lines.append(_apply_substitutions(line, substitutions))
-
-    return '\n'.join(clean_lines)
+            yield _apply_substitutions(line, substitutions)
 
 
 def _parse_set_directive(stripped_line):

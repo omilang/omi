@@ -82,7 +82,7 @@ class ParserTestingMixin:
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
             self.advance()
-            body_node = res.register(self.statements())
+            body_node = res.register(self._block_statements())
             if res.error:
                 return res
         else:
@@ -135,7 +135,7 @@ class ParserTestingMixin:
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
             self.advance()
-            body_node = res.register(self._parse_with_async_scope(self.statements, is_async))
+            body_node = res.register(self._parse_with_async_scope(self._block_statements, is_async))
             if res.error:
                 return res
         else:
@@ -185,6 +185,7 @@ class ParserTestingMixin:
         if res.error:
             return res
 
+        body_start = self.tok_idx
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
             self.advance()
@@ -228,6 +229,7 @@ class ParserTestingMixin:
         finally:
             self.suite_depth -= 1
 
+        self._mark_body_layout(body_start)
         pos_end = self.current_tok.pos_end.copy()
         res.register_advancement()
         self.advance()
