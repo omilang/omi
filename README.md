@@ -74,6 +74,8 @@ output("Hello,", "World!")
 
 ## Example
 
+Run the [Omi 2.0 syntax example](tests/syntax.omi) with `omi run tests/syntax.omi`.
+
 ```js
 func factorial(n: int): int
   if n <= 1: return 1

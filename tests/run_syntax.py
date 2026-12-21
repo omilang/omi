@@ -198,6 +198,24 @@ class SyntaxTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertEqual(json.loads(result.stdout)["issues"][0]["rule"], "syntax-error")
 
+    def test_syntax_example(self):
+        path = ROOT / "tests" / "syntax.omi"
+        result = omi("run", str(path), cwd=self.directory)
+        self.assert_success(result)
+        output = [line for line in result.stdout.splitlines() if not line.startswith("Warning:")]
+        self.assertEqual(output, [
+            "Result: Doubled sum = 12",
+            "Factorial 1 = 1",
+            "Factorial 2 = 2",
+            "Factorial 3 = 6",
+            "Matched 12",
+            "Caught: example error",
+            "Finished the try block",
+            "Async result: 13",
+            "Types disabled from here",
+            "Synchronous result: 4",
+        ])
+
     def test_native_suites_are_discovered(self):
         result = omi("test", str(ROOT / "tests"), "--json", cwd=self.directory)
         self.assert_success(result)
