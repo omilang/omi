@@ -47,6 +47,12 @@ class SyntaxTests(unittest.TestCase):
         self.assertIn("for index = 1 to 3:\n    const<int> value", path.read_text())
         self.assertIn("for outer = 1 to 3: if outer > 0: const<int> inner", path.read_text())
 
+    def test_old_iterable_loop_is_rejected(self):
+        path = self.source("for item to [1, 2]: println(item)\n")
+        result = omi("run", str(path), "--nolint")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("'in' for iterable form", result.stdout)
+
     def test_native_suites_are_discovered(self):
         result = omi("test", str(ROOT / "tests"), "--json", cwd=self.directory)
         self.assert_success(result)

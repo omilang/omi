@@ -470,7 +470,7 @@ class ParserControlMixin:
                 step_value = res.register(self.expr())
                 if res.error:
                     return res
-        elif self.current_tok.matches(TT_KEYWORD, "to"):
+        elif self.current_tok.matches(TT_KEYWORD, "in"):
             res.register_advancement()
             self.advance()
 
@@ -481,7 +481,7 @@ class ParserControlMixin:
             return res.failure(InvalidSyntaxError(
                 self.current_tok.pos_start,
                 self.current_tok.pos_end,
-                "Expected '=' for range form or 'to' for iterable form",
+                "Expected '=' for range form or 'in' for iterable form",
             ))
 
         if self.current_tok.type != TT_COLON:
