@@ -25,7 +25,6 @@ from src.nodes.types.list import ListNode
 from src.nodes.types.number import NumberNode
 from src.nodes.types.string import StringNode
 from src.nodes.types.subscript import DictSubscriptNode, SliceNode, SubscriptAssignNode
-from src.nodes.types.typeannotation import TypeAnnotationNode
 from src.nodes.variables.access import VarAccessNode
 from src.nodes.variables.assign import VarAssignNode
 from src.tokens import Token
@@ -66,9 +65,7 @@ from src.var.token import (
     TT_AT,
     TT_TILDE,
     TT_NULLCOAL,
-    TT_PIPE,
     TT_GT,
-    TT_QUESTION,
     TT_E0F,
 )
 
@@ -968,40 +965,11 @@ class ParserExpressionsStatementsMixin:
                 dict_ann.type_params = type_params
                 return res.success(TypeAliasNode(name_tok, dict_ann, pos_start, self.current_tok.pos_start.copy()))
 
-            type_parts = []
-            part = self._parse_single_type()
-            if part is None:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected type name or string literal",
-                ))
-            type_parts.append(part)
-            if self.current_tok.type == TT_QUESTION:
-                res.register_advancement()
-                self.advance()
-                if "null" not in type_parts:
-                    type_parts.append("null")
-
-            while self.current_tok.type == TT_PIPE:
-                res.register_advancement()
-                self.advance()
-                part = self._parse_single_type()
-                if part is None:
-                    return res.failure(InvalidSyntaxError(
-                        self.current_tok.pos_start,
-                        self.current_tok.pos_end,
-                        "Expected type name or string literal after '|'",
-                    ))
-                type_parts.append(part)
-                if self.current_tok.type == TT_QUESTION:
-                    res.register_advancement()
-                    self.advance()
-                    if "null" not in type_parts:
-                        type_parts.append("null")
-
-            type_ann = TypeAnnotationNode(type_parts, pos_start, self.current_tok.pos_start.copy(), type_params=type_params)
-            return res.success(TypeAliasNode(name_tok, type_ann, pos_start, self.current_tok.pos_start.copy()))
+            type_ann = res.register(self.parse_type_annotation())
+            if res.error:
+                return res
+            type_ann.type_params = type_params
+            return res.success(TypeAliasNode(name_tok, type_ann, pos_start, type_ann.pos_end))
 
         if self.current_tok.matches(TT_KEYWORD, "enum"):
             enum_node = res.register(self.enum_def())
@@ -1057,105 +1025,59 @@ class ParserExpressionsStatementsMixin:
 
         return res.success(expr)
 
+    def _parse_var_declaration(self):
+        res = ParseResult()
+        declaration_tok = self.current_tok
+        is_const = declaration_tok.value == "const"
+        res.register_advancement()
+        self.advance()
+
+        if self.current_tok.type != TT_IDENTIFIER:
+            return res.failure(InvalidSyntaxError(
+                self.current_tok.pos_start, self.current_tok.pos_end,
+                f"Expected variable name after '{declaration_tok.value}'",
+            ))
+
+        var_name = self.current_tok
+        res.register_advancement()
+        self.advance()
+
+        annotation = None
+        if self.current_tok.type == TT_COLON:
+            res.register_advancement()
+            self.advance()
+            annotation = res.register(self.parse_type_annotation())
+            if res.error:
+                return res
+            annotation = self._try_parse_size_constraint(annotation, res)
+            if res.error:
+                return res
+
+        value = None
+        if self.current_tok.type == TT_EQ:
+            res.register_advancement()
+            self.advance()
+            value = res.register(self.expr())
+            if res.error:
+                return res
+        elif is_const or annotation is None:
+            message = (
+                "Constants must be initialized. Expected '=' after constant name"
+                if is_const else "Expected '=' after variable name or a type annotation"
+            )
+            return res.failure(InvalidSyntaxError(
+                self.current_tok.pos_start, self.current_tok.pos_end, message,
+            ))
+
+        return res.success(VarAssignNode(
+            var_name, value, annotation, is_const=is_const, declaration_tok=declaration_tok,
+        ))
+
     def expr(self):
         res = ParseResult()
 
-        if self.current_tok.matches(TT_KEYWORD, "var"):
-            declaration_tok = self.current_tok
-            res.register_advancement()
-            self.advance()
-
-            type_ann = None
-            if self.current_tok.type == TT_LT:
-                type_ann = res.register(self.parse_type_annotation())
-                if res.error:
-                    return res
-                size_result = self._try_parse_size_constraint(type_ann, res)
-                if isinstance(size_result, ParseResult):
-                    return size_result
-                type_ann = size_result
-            elif self.current_tok.type == TT_LSQUARE:
-                type_ann = res.register(self.parse_array_type_annotation())
-                if res.error:
-                    return res
-                size_result = self._try_parse_size_constraint(type_ann, res)
-                if isinstance(size_result, ParseResult):
-                    return size_result
-                type_ann = size_result
-
-            if self.current_tok.type != TT_IDENTIFIER:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected variable name after 'var'",
-                ))
-
-            var_name = self.current_tok
-            res.register_advancement()
-            self.advance()
-
-            if self.current_tok.type != TT_EQ:
-                if type_ann is None:
-                    return res.failure(InvalidSyntaxError(
-                        self.current_tok.pos_start,
-                        self.current_tok.pos_end,
-                        "Expected '=' after variable name (or add a type annotation to declare without value)",
-                    ))
-                return res.success(VarAssignNode(var_name, None, type_ann, declaration_tok=declaration_tok))
-
-            res.register_advancement()
-            self.advance()
-            expr = res.register(self.expr())
-            if res.error:
-                return res
-            return res.success(VarAssignNode(var_name, expr, type_ann, declaration_tok=declaration_tok))
-
-        if self.current_tok.matches(TT_KEYWORD, "const"):
-            res.register_advancement()
-            self.advance()
-
-            type_ann = None
-            if self.current_tok.type == TT_LT:
-                type_ann = res.register(self.parse_type_annotation())
-                if res.error:
-                    return res
-                size_result = self._try_parse_size_constraint(type_ann, res)
-                if isinstance(size_result, ParseResult):
-                    return size_result
-                type_ann = size_result
-            elif self.current_tok.type == TT_LSQUARE:
-                type_ann = res.register(self.parse_array_type_annotation())
-                if res.error:
-                    return res
-                size_result = self._try_parse_size_constraint(type_ann, res)
-                if isinstance(size_result, ParseResult):
-                    return size_result
-                type_ann = size_result
-
-            if self.current_tok.type != TT_IDENTIFIER:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected variable name after 'const'",
-                ))
-
-            var_name = self.current_tok
-            res.register_advancement()
-            self.advance()
-
-            if self.current_tok.type != TT_EQ:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Constants must be initialized. Expected '=' after constant name",
-                ))
-
-            res.register_advancement()
-            self.advance()
-            expr = res.register(self.expr())
-            if res.error:
-                return res
-            return res.success(VarAssignNode(var_name, expr, type_ann, is_const=True))
+        if self.current_tok.type == TT_KEYWORD and self.current_tok.value in ("var", "const"):
+            return self._parse_var_declaration()
 
         if self.current_tok.type == TT_IDENTIFIER:
             next_idx = self.tok_idx + 1
@@ -1239,235 +1161,160 @@ class ParserExpressionsStatementsMixin:
 
         return res.success(node)
 
+    def _parse_parameters(self, is_trait=False):
+        res = ParseResult()
+        if self.current_tok.type != TT_LPAREN:
+            return res.failure(InvalidSyntaxError(
+                self.current_tok.pos_start, self.current_tok.pos_end, "Expected '('",
+            ))
+        res.register_advancement()
+        self.advance()
+        self._skip_line_breaks(res)
+
+        names = []
+        annotations = []
+        defaults = []
+        if self.current_tok.type != TT_RPAREN:
+            while True:
+                token = self.current_tok
+                if token.type != TT_IDENTIFIER:
+                    return res.failure(InvalidSyntaxError(
+                        token.pos_start, token.pos_end, "Expected parameter name",
+                    ))
+                names.append(token)
+                res.register_advancement()
+                self.advance()
+
+                annotation = None
+                if self.current_tok.type == TT_COLON:
+                    res.register_advancement()
+                    self.advance()
+                    self._skip_line_breaks(res)
+                    annotation = res.register(self.parse_type_annotation())
+                    if res.error:
+                        return res
+                elif is_trait:
+                    return res.failure(InvalidSyntaxError(
+                        self.current_tok.pos_start, self.current_tok.pos_end,
+                        "Expected ':' before trait parameter type",
+                    ))
+                annotations.append(annotation)
+                self._skip_line_breaks(res)
+
+                default = None
+                if not is_trait and self.current_tok.type == TT_EQ:
+                    res.register_advancement()
+                    self.advance()
+                    default = res.register(self._parse_continued_expr())
+                    if res.error:
+                        return res
+                defaults.append(default)
+
+                if self.current_tok.type != TT_COMMA:
+                    break
+                res.register_advancement()
+                self.advance()
+                self._skip_line_breaks(res)
+
+        if self.current_tok.type != TT_RPAREN:
+            return res.failure(InvalidSyntaxError(
+                self.current_tok.pos_start, self.current_tok.pos_end, "Expected ',' or ')'",
+            ))
+        res.register_advancement()
+        self.advance()
+        return res.success((names, annotations, defaults))
+
+    def _parse_function_block(self, is_async):
+        res = ParseResult()
+        body = res.register(self._parse_with_async_scope(self.statements, is_async))
+        if res.error:
+            return res
+        if not self.current_tok.matches(TT_KEYWORD, "end"):
+            return res.failure(InvalidSyntaxError(
+                self.current_tok.pos_start, self.current_tok.pos_end, "Expected 'end'",
+            ))
+        res.register_advancement()
+        self.advance()
+        return res.success(body)
+
+    def _try_parse_function_result(self, is_async):
+        res = ParseResult()
+        if self.current_tok.type != TT_COLON:
+            return res.success(None)
+
+        start_index = self.tok_idx
+        res.register_advancement()
+        self.advance()
+        annotation = res.register(self.parse_type_annotation())
+        if not res.error:
+            if self.current_tok.type == TT_ARROW:
+                return res.success((annotation, None))
+            if self.current_tok.type == TT_COLON:
+                res.register_advancement()
+                self.advance()
+            if self._is_line_break(self.current_tok):
+                body = res.register(self._parse_function_block(is_async))
+                if not res.error:
+                    return res.success((annotation, body))
+
+        self.tok_idx = start_index
+        self.update_current_tok()
+        return ParseResult().success(None)
+
     def func_def(self, is_async=False, pos_start_override=None):
         res = ParseResult()
         func_pos_start = pos_start_override or self.current_tok.pos_start.copy()
 
         if not self.current_tok.matches(TT_KEYWORD, "func"):
             return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected 'func'",
+                self.current_tok.pos_start, self.current_tok.pos_end, "Expected 'func'",
             ))
-
         res.register_advancement()
         self.advance()
 
-        explicit_type_params = self._parse_explicit_type_params()
+        type_params = res.register(self._parse_explicit_type_params())
+        if res.error:
+            return res
 
-        func_type_params = explicit_type_params
-        return_type = None
-
-        if self.current_tok.type == TT_LT and not explicit_type_params:
-            return_type = res.register(self.parse_type_annotation())
-            if res.error:
-                return res
-            func_type_params = self._extract_type_params_from_annotation(return_type)
-
+        var_name_tok = None
         if self.current_tok.type == TT_IDENTIFIER:
             var_name_tok = self.current_tok
             res.register_advancement()
             self.advance()
-            if self.current_tok.type != TT_LPAREN:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected '('",
-                ))
-        else:
-            var_name_tok = None
-            if self.current_tok.type != TT_LPAREN:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected identifier or '('",
-                ))
 
-        res.register_advancement()
-        self.advance()
-        self._skip_line_breaks(res)
-        arg_name_toks = []
-        arg_types = []
-        arg_defaults = []
+        parameters = res.register(self._parse_parameters())
+        if res.error:
+            return res
+        arg_name_toks, arg_types, arg_defaults = parameters
 
-        if self.current_tok.type == TT_IDENTIFIER:
-            arg_name_toks.append(self.current_tok)
-            res.register_advancement()
-            self.advance()
-
-            if self.current_tok.type == TT_LT:
-                atype = res.register(self.parse_type_annotation())
+        result = res.register(self._try_parse_function_result(is_async))
+        return_type, body = result if result is not None else (None, None)
+        auto_return = False
+        if body is None:
+            arrow_body = self.current_tok.type == TT_ARROW
+            if arrow_body:
+                res.register_advancement()
+                self.advance()
+            else:
+                res.register(self._parse_block_separator())
                 if res.error:
                     return res
-                arg_types.append(atype)
+            if self.current_tok.type == TT_NEWLINE and not arrow_body:
+                body = res.register(self._parse_function_block(is_async))
             else:
-                arg_types.append(None)
-
-            if self.current_tok.type == TT_EQ:
-                res.register_advancement()
-                self.advance()
-                default_node = res.register(self._parse_continued_expr())
-                if res.error:
-                    return res
-                arg_defaults.append(default_node)
-            else:
-                arg_defaults.append(None)
-
-            self._skip_line_breaks(res)
-            while self.current_tok.type == TT_COMMA:
-                res.register_advancement()
-                self.advance()
-
-                self._skip_line_breaks(res)
-                if self.current_tok.type != TT_IDENTIFIER:
-                    hint = f" ('{self.current_tok.value}' is a reserved keyword)" if self.current_tok.type == TT_KEYWORD else ""
-                    return res.failure(InvalidSyntaxError(
-                        self.current_tok.pos_start,
-                        self.current_tok.pos_end,
-                        f"Expected argument name{hint}",
-                    ))
-
-                arg_name_toks.append(self.current_tok)
-                res.register_advancement()
-                self.advance()
-
-                if self.current_tok.type == TT_LT:
-                    atype = res.register(self.parse_type_annotation())
-                    if res.error:
-                        return res
-                    arg_types.append(atype)
-                else:
-                    arg_types.append(None)
-
-                if self.current_tok.type == TT_EQ:
-                    res.register_advancement()
-                    self.advance()
-                    default_node = res.register(self._parse_continued_expr())
-                    if res.error:
-                        return res
-                    arg_defaults.append(default_node)
-                else:
-                    arg_defaults.append(None)
-
-                self._skip_line_breaks(res)
-
-            if self.current_tok.type != TT_RPAREN:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected ',' or ')'",
-                ))
-        else:
-            if self.current_tok.type != TT_RPAREN:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected identifier or ')'",
-                ))
-
-        res.register_advancement()
-        self.advance()
-
-        if self.current_tok.type == TT_ARROW:
-            res.register_advancement()
-            self.advance()
-
-            body = res.register(self._parse_with_async_scope(self.expr, is_async))
+                auto_return = True
+                body = res.register(self._parse_with_async_scope(self.expr, is_async))
             if res.error:
                 return res
 
-            node = FuncDefNode(
-                var_name_tok,
-                arg_name_toks,
-                body,
-                True,
-                return_type,
-                arg_types,
-                arg_defaults,
-                func_type_params,
-                is_async=is_async,
-            )
-            node.pos_start = func_pos_start
-            return res.success(node)
-
-        res.register(self._parse_block_separator())
-        if res.error:
-            return res
-
-        if self.current_tok.type == TT_NEWLINE:
-            res.register_advancement()
-            self.advance()
-
-            body = res.register(self._parse_with_async_scope(self.statements, is_async))
-            if res.error:
-                return res
-
-            if not self.current_tok.matches(TT_KEYWORD, "end"):
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected 'end'",
-                ))
-
-            res.register_advancement()
-            self.advance()
-
-            ordered_params = list(func_type_params)
-            for arg_type in arg_types:
-                if arg_type is not None:
-                    params_in_arg = self._extract_type_params_from_annotation(arg_type)
-                    for param in params_in_arg:
-                        if param not in ordered_params:
-                            ordered_params.append(param)
-            if return_type is not None:
-                params_in_return = self._extract_type_params_from_annotation(return_type)
-                for param in params_in_return:
-                    if param not in ordered_params:
-                        ordered_params.append(param)
-            func_type_params = ordered_params
-
-            node = FuncDefNode(
-                var_name_tok,
-                arg_name_toks,
-                body,
-                False,
-                return_type,
-                arg_types,
-                arg_defaults,
-                func_type_params,
-                is_async=is_async,
-            )
-            node.pos_start = func_pos_start
-            return res.success(node)
-
-        body = res.register(self._parse_with_async_scope(self.expr, is_async))
-        if res.error:
-            return res
-
-        ordered_params = list(func_type_params)
-        for arg_type in arg_types:
-            if arg_type is not None:
-                params_in_arg = self._extract_type_params_from_annotation(arg_type)
-                for param in params_in_arg:
-                    if param not in ordered_params:
-                        ordered_params.append(param)
-        if return_type is not None:
-            params_in_return = self._extract_type_params_from_annotation(return_type)
-            for param in params_in_return:
-                if param not in ordered_params:
-                    ordered_params.append(param)
-        func_type_params = ordered_params
+        for annotation in (*arg_types, return_type):
+            for parameter in self._extract_type_params_from_annotation(annotation):
+                if parameter not in type_params:
+                    type_params.append(parameter)
 
         node = FuncDefNode(
-            var_name_tok,
-            arg_name_toks,
-            body,
-            True,
-            return_type,
-            arg_types,
-            arg_defaults,
-            func_type_params,
-            is_async=is_async,
+            var_name_tok, arg_name_toks, body, auto_return,
+            return_type, arg_types, arg_defaults, type_params, is_async=is_async,
         )
         node.pos_start = func_pos_start
         return res.success(node)

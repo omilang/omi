@@ -52,6 +52,7 @@ from src.run.source import read_source_file
 from src.var.builtin import BUILTIN_MODULES
 from src.var.keyword import FILE_FORMAT, TEST_FILE_EXTENSION
 from src.var.lint import BUILTIN_SYMBOLS, DEFAULT_LINT_MAX_LINE_LENGTH, DEFAULT_RULES, LEVELS
+from src.var.type_system import CONCRETE_TYPE_NAMES
 
 
 @dataclass
@@ -148,7 +149,8 @@ def _annotation_matches(annotation, inferred_type):
             return True
         if inferred_type == "int" and "number" in normalized:
             return True
-        return False
+        concrete_types = CONCRETE_TYPE_NAMES | {"number", "future", "httpresponse", "file_handle", "func"}
+        return any(part not in concrete_types for part in normalized)
     return True
 
 

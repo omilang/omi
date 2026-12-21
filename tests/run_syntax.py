@@ -34,18 +34,18 @@ class SyntaxTests(unittest.TestCase):
     def test_prefer_const_fixes_only_declarations_in_loop_bodies(self):
         path = self.source(
             "for index = 1 to 3:\n"
-            "    var<int> value = index\n"
+            "    var value: int = index\n"
             "    println(value)\n"
             "end\n"
-            "for outer = 1 to 3: if outer > 0: var<int> inner = outer\n"
+            "for outer = 1 to 3: if outer > 0: var inner: int = outer\n"
             "println(inner)\n"
         )
         result = omi("lint", str(path), "--fix", "--json", "--rules=prefer-const")
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
         issues = json.loads(result.stdout)["issues"]
         self.assertEqual(len(issues), 2)
-        self.assertIn("for index = 1 to 3:\n    const<int> value", path.read_text())
-        self.assertIn("for outer = 1 to 3: if outer > 0: const<int> inner", path.read_text())
+        self.assertIn("for index = 1 to 3:\n    const value: int", path.read_text())
+        self.assertIn("for outer = 1 to 3: if outer > 0: const inner: int", path.read_text())
 
     def test_old_iterable_loop_is_rejected(self):
         path = self.source("for item to [1, 2]: println(item)\n")
@@ -74,6 +74,35 @@ class SyntaxTests(unittest.TestCase):
                 result = omi("run", str(path), "--nolint")
                 self.assertEqual(result.returncode, 1)
                 self.assertIn("Expected ':' or a new line", result.stdout)
+
+    def test_old_type_annotations_are_rejected(self):
+        for source in (
+            "var<int> value = 1",
+            "const[int] values = [1]",
+            "func<int> value() -> 1",
+            "func value(arg<int>): int -> arg",
+            "type Person = { name<string> }",
+            "trait Named = { func<string> name() }",
+        ):
+            with self.subTest(source=source):
+                path = self.source(source + "\n")
+                result = omi("lint", str(path), "--json")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertEqual(json.loads(result.stdout)["issues"][0]["rule"], "syntax-error")
+
+    def test_type_checks_apply_to_new_annotations(self):
+        for source in (
+            'var value: int = "text"',
+            'func value(): int -> "text"\nprintln(value())',
+            'func value(arg: int): int -> arg\nprintln(value("text"))',
+            'const values: [int](1) = [1, 2]',
+            'type Person = { name: string }\nconst person: Person = {"name": 1}',
+        ):
+            with self.subTest(source=source):
+                path = self.source(source + "\n")
+                result = omi("run", str(path), "--nolint")
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("Runtime Error", result.stdout)
 
     def test_native_suites_are_discovered(self):
         result = omi("test", str(ROOT / "tests"), "--json", cwd=self.directory)

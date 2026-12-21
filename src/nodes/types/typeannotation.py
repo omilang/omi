@@ -44,7 +44,7 @@ class DictTypeAnnotation:
 
         parts = []
         for name, ann in self.fields.items():
-            parts.append(f"{name}<{ann}>")
+            parts.append(f"{name}: {ann}")
         base = "{" + ", ".join(parts) + "}"
         if self.type_params:
             base = f"{base}<{', '.join(self.type_params)}>"

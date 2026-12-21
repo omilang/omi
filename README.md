@@ -75,13 +75,13 @@ output("Hello,", "World!")
 ## Example
 
 ```js
-func<int> factorial(n<int>):
+func factorial(n: int): int
   if n <= 1: return 1
   return n * factorial(n - 1)
 end
 
 // Factorial from 1 to 6
-for i = 1 to 6:
+for i = 1 to 6
   println(factorial(i))
 end
 ```
@@ -90,12 +90,12 @@ end
 @import "omi:system" as sys
 @set sys.username as user
 
-func<void> greet(name<string>):
+func greet(name: string): void
   println("Hello, " + name + "!")
   return
 end
 
-var<string> name = user
+var name: string = user
 
 greet(name)
 ```

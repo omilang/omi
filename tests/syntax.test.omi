@@ -23,10 +23,10 @@ suite "Multiline blocks"
     end
 
     test "Headers may wrap inside delimiters"
-        func<int> choose(
-            first<int>,
-            second<int> = 0
-        )
+        func choose(
+            first: int,
+            second: int = 0
+        ): int
             if (
                 first > 0
                 and second >= 0
@@ -48,12 +48,12 @@ suite "Multiline blocks"
     end
 
     test "Nested loops, match, and exception blocks close with end"
-        var<int> combined = 0
+        var combined: int = 0
         for item in [
             1,
             2
         ]
-            var<int> remaining = item
+            var remaining: int = item
             while remaining > 0
                 combined += 1
                 remaining -= 1
@@ -74,18 +74,52 @@ suite "Multiline blocks"
     end
 
     async test "Async calls and await expressions have separate forms"
-        async func<int> value()
+        async func value(): int
             return 7
         end
-        const<future<int>> pending = async value()
+        const pending: future<int> = async value()
         expect (async pending) == 7
     end
 
     test "An async group can omit the colon outside await scope"
-        var<int> group_value = 0
+        var group_value: int = 0
         async workers
             group_value = 7
         end
         expect group_value == 7
+    end
+end
+
+suite "Type annotations"
+    test "Variables accept unions, nullable types, and bounded arrays"
+        var count: int
+        count = 2
+        const title: string | int = "sample"
+        const missing: string? = null
+        const ids: [int](3) = [count, 1]
+        expect ids == [2, 1] and title == "sample" and missing == null
+    end
+
+    test "Typed dictionaries and traits use the same annotation grammar"
+        type Record = {
+            label: string,
+            details: {count: int}
+        }
+        trait Described = {
+            func describe(self: Record, suffix: string): string
+        }
+        func describe(self: Record, suffix: string): string
+            return self.label + suffix
+        end
+        const record: Record = {"label": "item", "details": {"count": 1}}
+        const described: Described = record
+        expect describe(described, "!") == "item!"
+    end
+
+    test "Callbacks and generic functions accept colon annotations"
+        func<T> identity(value: T): T -> value
+        const callback: call = func(value: int): int -> value * 2
+        expect identity(callback(3)) == 6
+        expect identity("text") == "text"
     end
 end
