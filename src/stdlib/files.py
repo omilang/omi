@@ -1,5 +1,6 @@
 import os
 import shutil
+import stat
 from src.values.value import Value
 from src.values.types.number import Number
 from src.values.types.string import String
@@ -198,6 +199,25 @@ class FilesBuiltInFunction(StdlibFunction):
         return RTResult().success(Number.null)
     execute_mv.arg_names = ["src", "dst"]
 
+    def execute_size(self, exec_ctx):
+        path = exec_ctx.symbol_table.get("path")
+        if not isinstance(path, String):
+            return RTResult().failure(RTError(
+                self.pos_start, self.pos_end, "Path must be a string", exec_ctx
+            ))
+
+        try:
+            info = os.stat(path.value)
+            if not stat.S_ISREG(info.st_mode):
+                raise OSError("not a regular file")
+        except (OSError, ValueError) as error:
+            return RTResult().failure(RTError(
+                self.pos_start, self.pos_end, f"Cannot get file size: {error}", exec_ctx
+            ))
+
+        return RTResult().success(Number(info.st_size))
+    execute_size.arg_names = ["path"]
+
     def execute_open(self, exec_ctx):
         path = exec_ctx.symbol_table.get("path")
         mode = exec_ctx.symbol_table.get("mode")
@@ -342,7 +362,7 @@ def create_files_module():
     symbol_table = SymbolTable()
     symbol_table.set("__type_handle__", _handle_type_annotation())
 
-    funcs = ["cwd", "mkdir", "rm", "rmdir", "list", "cp", "mv", "open", "close", "read", "write"]
+    funcs = ["cwd", "mkdir", "rm", "rmdir", "list", "cp", "mv", "size", "open", "close", "read", "write"]
     for name in funcs:
         symbol_table.set(name, FilesBuiltInFunction(name))
 

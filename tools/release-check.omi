@@ -1,0 +1,76 @@
+@use level as error
+@off async
+@import "omi:system" as system
+@import "omi:json" as json
+@import "omi:txt" as txt
+@import "omi:string" as string
+@import "omi:regex" as regex
+@import "omi:files" as files
+@import "omi:paths" as paths
+
+func check_cli(command: string, version: string): dict
+    try
+        const result: dict = system.exec([command, "--version"])
+        if result.code != 0
+            return {"ok": false, "actual": null, "error": "cli_command_failed", "exit_code": result.code}
+        end
+        const version_line: string = string.trim(result.stdout)
+        const expected: string = "Omi ~version"
+        return {"ok": version_line == expected, "actual": version_line}
+    catch err
+        return {"ok": false, "actual": null, "error": "cli_unavailable", "message": err.msg}
+    end
+end
+
+func check_extension(manifest: string, version: string): dict
+    try
+        const package: dict = json.parse(txt.read(manifest))
+        if ("version" in package) and typeof(package.version) == "string"
+            return {"ok": package.version == version, "actual": package.version}
+        end
+        return {"ok": false, "actual": null, "error": "extension_version_missing"}
+    catch err
+        return {"ok": false, "actual": null, "error": "extension_manifest_invalid", "message": err.msg}
+    end
+end
+
+func check_artifact(directory: string, name: string): dict
+    try
+        const size: int = files.size(paths.join([directory, name]))
+        return {"file": name, "bytes": size, "ok": size > 0}
+    catch err
+        return {"file": name, "bytes": null, "ok": false, "error": "artifact_unavailable", "message": err.msg}
+    end
+end
+
+const args: dict = system.parse_args(
+    positionals={
+        "version": "Expected Omi release version (MAJOR.MINOR.PATCH)",
+        "extension": "VS Code extension package.json",
+        "dist": "Directory containing the wheel, source archive, and VSIX"
+    },
+    options={"--cli": "Path to the Omi executable (defaults to omi on PATH)"},
+    description="Check an Omi release and write a JSON report to stdout."
+)
+const version: string = args.version
+const version_pattern: string = "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$"
+if regex.match(version, version_pattern) != version
+    system.stdout(json.stringify({"ok": false, "version": version, "error": "invalid_release_version"}, 2))
+    system.exit(2)
+end
+
+const cli: dict = check_cli(args["--cli"] ?? "omi", version)
+const extension: dict = check_extension(args.extension, version)
+const artifacts: array<dict> = [
+    check_artifact(args.dist, "omilang-~(version)-py3-none-any.whl"),
+    check_artifact(args.dist, "omilang-~(version).tar.gz"),
+    check_artifact(args.dist, "omilang-~(version).vsix")
+]
+var ok: bool = cli.ok and extension.ok
+for artifact in artifacts
+    ok = ok and artifact.ok
+end
+
+const report: dict = {"ok": ok, "version": version, "cli": cli, "extension": extension, "artifacts": artifacts}
+system.stdout(json.stringify(report, 2))
+system.exit(0 ~ ok ~ 1)

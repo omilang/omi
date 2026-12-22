@@ -21,6 +21,7 @@ jobs:
       - run: python -m pip install .
       - run: omi run example.omi --no-lint
       - run: omi lint example.omi --level=error
+      - run: python tests/run_release_check.py
 
   cli-windows:
     runs-on: windows-latest

@@ -9,9 +9,6 @@
 </p>
 
 <p align="center">
-  Fork of <a href="https://github.com/keenigithub/glowlang">GlowLang</a>
-</p>
-<p align="center">
   <a href="https://github.com/OmiLang/docs">Documentation</a> ·
   <a href="https://github.com/OmiLang/Omi/discussions">Discussions</a> ·
   <a href="https://github.com/OmiLang/VSCode-Extension">VS Code Extension</a>
@@ -71,37 +68,12 @@ or
 omi run example.omi
 ```
 
-### Build a standalone executable
+### Check an Omi release
 
-Install the build extra and build on the target operating system:
-
-```sh
-python -m pip install "omilang[build]"
-omi build main.omi -o mytool
-```
-
-From a checkout, install with `python -m pip install ".[build]"` or use
-`python shell.py build` with PyInstaller available in that Python environment.
-The output is `mytool` on Linux and `mytool.exe` on Windows. The executable contains
-Python and Omi. On Linux, match the target architecture and provide compatible
-system libraries, including glibc and zlib.
-
-Local Omi imports are included automatically. The entry point's directory is the
-default project root. Use `--project-root` if imports need a common parent directory.
-Use repeatable `--add-data` and `--python-module` options for resource paths and
-Python modules that the program imports at runtime:
-
-```sh
-omi build main.omi -o mytool --add-data assets --python-module requests
-```
-
-Install the declared Python dependencies in the build environment. Resource paths
-passed to `--add-data` are relative to the project root. In Omi code,
-`paths.resource("assets/template.txt")` from `omi:paths` resolves a path relative to
-the Omi file making the call. Ordinary file paths still use the caller's working
-directory, so relative output files are written there.
-
-<!-- js highlights OmiLang syntax better than plain text -->
+[The release checker](tools/release-check.omi) compares the CLI and VS Code extension
+versions, checks the expected release files, and writes a JSON report for CI.
+Follow the [quick start](https://github.com/OmiLang/docs/blob/main/QuickStart.md)
+to run it from source, build it, or find the executable in a published release.
 
 ### Hello World
 

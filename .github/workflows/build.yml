@@ -42,8 +42,41 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  release-check:
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            binary: release-check-linux-x64
+          - os: windows-latest
+            binary: release-check-windows-x64.exe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Build and verify the release checker
+        env:
+          BINARY: ${{ matrix.binary }}
+        shell: bash
+        run: |
+          python -m pip install ".[build]"
+          omi build tools/release-check.omi -o "dist/$BINARY"
+          python tests/run_release_check.py "./dist/$BINARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.binary }}
+          path: dist/${{ matrix.binary }}
+          if-no-files-found: error
+          overwrite: true
+
   draft:
-    needs: build
+    needs: [build, release-check]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -54,6 +87,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: omilang-dist
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-check-*
+          merge-multiple: true
           path: dist
       - name: Update release draft
         env:
@@ -81,9 +119,11 @@ jobs:
 
           wheel="dist/omilang-${VERSION}-py3-none-any.whl#$GITHUB_SHA"
           sdist="dist/omilang-${VERSION}.tar.gz#$GITHUB_SHA"
+          linux="dist/release-check-linux-x64#$GITHUB_SHA"
+          windows="dist/release-check-windows-x64.exe#$GITHUB_SHA"
           draft_id=$(jq -r '.[0].id // empty' <<< "$releases")
           if [[ -z "$draft_id" ]]; then
-            gh release create "$VERSION" "$wheel" "$sdist" --draft --target "$GITHUB_SHA" --title "$VERSION" --notes ''
+            gh release create "$VERSION" "$wheel" "$sdist" "$linux" "$windows" --draft --target "$GITHUB_SHA" --title "$VERSION" --notes ''
             exit 0
           fi
 
@@ -101,5 +141,5 @@ jobs:
           if [[ "$is_draft" != true ]]; then
             exit 0
           fi
-          gh release upload "$VERSION" "$wheel" "$sdist" --clobber
+          gh release upload "$VERSION" "$wheel" "$sdist" "$linux" "$windows" --clobber
           gh release edit "$VERSION" --target "$GITHUB_SHA"
