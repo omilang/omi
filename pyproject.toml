@@ -22,7 +22,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-build = ["pyinstaller>=6.16,<7"]
+build = ["pyinstaller>=6.16,<7", "pillow>=12; sys_platform == 'win32'"]
 
 [project.urls]
 Homepage = "https://omilang.fun"
@@ -38,3 +38,6 @@ include-package-data = true
 
 [tool.setuptools.packages.find]
 include = ["src", "src.*"]
+
+[tool.setuptools.package-data]
+"src.run" = ["build.ico"]

@@ -96,7 +96,7 @@ def python_module_options(names, root):
     return options
 
 
-def build(entry, output, root, resources, python_modules):
+def build(entry, output, root, resources, python_modules, *, icon=None):
     if sys.platform not in ("linux", "win32"):
         raise BuildError("Building executables is supported on Linux and Windows")
 
@@ -113,6 +113,13 @@ def build(entry, output, root, resources, python_modules):
         output = output.with_name(output.name + ".exe")
     if output.is_dir() or output.suffix.lower() in FILE_FORMAT:
         raise BuildError(f"Output must be an executable file path: {output}")
+
+    icon = Path(icon).absolute() if icon is not None else Path(__file__).with_name("build.ico")
+    icon_suffix = icon.suffix.lower()
+    if icon_suffix not in (".ico", ".png") or not icon.is_file():
+        raise BuildError(f"Expected an existing .ico or .png icon file: {icon}")
+    if output.resolve() == icon.resolve():
+        raise BuildError(f"Output would overwrite the icon file: {output}")
 
     files = collect_sources(entry, root)
     for resource in resources:
@@ -132,6 +139,10 @@ def build(entry, output, root, resources, python_modules):
             shutil.copyfile(file, target)
         (staging / "entry.json").write_text(json.dumps(entry.relative_to(root).as_posix()), encoding="utf-8")
 
+        icon_name = f"app-icon{icon_suffix}"
+        shutil.copyfile(icon, staging / icon_name)
+        icon_options = ["--icon", icon_name] if sys.platform == "win32" else ["--add-data", f"{icon_name}:."]
+
         launcher = Path(__file__).with_name("built_app.py")
         pyinstaller = (
             "import sys\n"
@@ -143,7 +154,7 @@ def build(entry, output, root, resources, python_modules):
             sys.executable, "-c", pyinstaller, str(root), "--onefile", "--noupx", "--name", "omi-app",
             "--paths", str(launcher.resolve().parents[2]), "--paths", str(root),
             "--add-data", "project:project", "--add-data", "entry.json:.",
-            *module_options, str(launcher),
+            *icon_options, *module_options, str(launcher),
         ]
         result = subprocess.run(command, cwd=staging, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace")
@@ -164,6 +175,8 @@ def run_build(args):
                                      allow_abbrev=False)
     parser.add_argument("entry", type=Path, help="Omi entry point (.omi)")
     parser.add_argument("-o", "--output", required=True, type=Path, help="Output executable path")
+    parser.add_argument("--icon", type=Path, metavar="PATH",
+                        help="Use a custom .ico or .png icon (defaults to the Omi build icon)")
     parser.add_argument("--project-root", type=Path, help="Project root (defaults to the entry point's directory)")
     parser.add_argument("--add-data", action="append", default=[], type=Path, metavar="PATH",
                         help="Include a file or directory relative to the project root (repeatable)")
@@ -172,7 +185,8 @@ def run_build(args):
     options = parser.parse_args(args)
 
     try:
-        output = build(options.entry, options.output, options.project_root, options.add_data, options.python_module)
+        output = build(options.entry, options.output, options.project_root, options.add_data, options.python_module,
+                       icon=options.icon)
     except (BuildError, OSError, ValueError, RuntimeError) as error:
         print(f"omi build: {error}", file=sys.stderr)
         return 1
