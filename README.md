@@ -68,13 +68,6 @@ or
 omi run example.omi
 ```
 
-### Check an Omi release
-
-[The release checker](tools/release-check.omi) compares the CLI and VS Code extension
-versions, checks the expected release files, and writes a JSON report for CI.
-Follow the [quick start](https://github.com/OmiLang/docs/blob/main/QuickStart.md)
-to run it from source, build it, or find the executable in a published release.
-
 ### Hello World
 
 ```js
