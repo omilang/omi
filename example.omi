@@ -4,6 +4,6 @@ func factorial(n: int): int
 end
 
 // Factorial from 1 to 6
-for i = 1 to 6
-    print(factorial(i))
+for i = 1 to 7
+    println(factorial(i))
 end
