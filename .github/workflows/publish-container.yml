@@ -1,0 +1,55 @@
+name: Publish Omi to GHCR
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: omi-ghcr-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Build and verify release image
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a release tag in X.Y.Z format" >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_TAG"
+          docker build --tag "$image" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$RELEASE_TAG" .
+
+          version=$(docker run --rm "$image" --version)
+          if [[ "$version" != "Omi $RELEASE_TAG" ]]; then
+            echo "Release tag $RELEASE_TAG does not match '$version'" >&2
+            exit 1
+          fi
+          docker run --rm --volume "$PWD:/app:ro" "$image" run example.omi --no-lint
+
+      - name: Push image to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GHCR_TOKEN"
+          docker push "ghcr.io/${GITHUB_REPOSITORY,,}:$RELEASE_TAG"
