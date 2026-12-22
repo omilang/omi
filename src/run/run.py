@@ -102,7 +102,9 @@ global_symbol_table.set("range", BuiltInFunction.range)
 global_symbol_table.set("eval", BuiltInFunction.eval)
 global_symbol_table.set("cancel", BuiltInFunction.cancel)
 
-def run(fn, text, preserve_flags=False, lint_options=None, script_args=None, compact_lint_output=False):
+def run(
+    fn, text, preserve_flags=False, lint_options=None, script_args=None, compact_lint_output=False, *, script_name=None,
+):
     if not preserve_flags:
         keep_no_colors = flags.no_colors
         flags.debug = False
@@ -157,7 +159,9 @@ def run(fn, text, preserve_flags=False, lint_options=None, script_args=None, com
             return None, LintAbortError(message), {}
 
     if not preserve_flags:
-        set_script_args(fn if fn != "<stdin>" else None, script_args or [])
+        if script_name is None and fn != "<stdin>":
+            script_name = fn
+        set_script_args(script_name, script_args or [])
 
     clean_text = process(script_text)
 

@@ -261,6 +261,11 @@ def main(argv=None):
     if no_colors_requested:
         flags.no_colors = True
 
+    if args and args[0] == "build":
+        from src.run.build import run_build
+
+        return run_build(args[1:])
+
     launcher_args = args[:args.index("--")] if "--" in args else args
     debug = ("--debug" in launcher_args) or ("-d" in launcher_args)
 

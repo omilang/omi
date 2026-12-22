@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from src.values.types.number import Number
 from src.values.types.string import String
 from src.values.types.list import List
@@ -75,6 +76,23 @@ class PathsBuiltInFunction(BaseFunction):
         return RTResult().success(String(os.path.abspath(path.value)))
     execute_abs.arg_names = ["path"]
 
+    def execute_resource(self, exec_ctx):
+        path = exec_ctx.symbol_table.get("path")
+        if not isinstance(path, String) or Path(path.value).anchor:
+            return RTResult().failure(RTError(
+                self.pos_start, self.pos_end,
+                "Resource path must be a relative string",
+                exec_ctx,
+            ))
+
+        source = self.pos_start.fn
+        if source.startswith("<") and source.endswith(">"):
+            base = os.getcwd()
+        else:
+            base = os.path.dirname(os.path.abspath(source))
+        return RTResult().success(String(os.path.normpath(os.path.join(base, path.value))))
+    execute_resource.arg_names = ["path"]
+
     def execute_exists(self, exec_ctx):
         path = exec_ctx.symbol_table.get("path")
 
@@ -120,7 +138,7 @@ class PathsBuiltInFunction(BaseFunction):
 def create_paths_module():
     symbol_table = SymbolTable()
 
-    funcs = ["join", "abs", "exists", "ext", "name"]
+    funcs = ["join", "abs", "resource", "exists", "ext", "name"]
     for name in funcs:
         symbol_table.set(name, PathsBuiltInFunction(name))
 
