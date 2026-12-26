@@ -19,13 +19,13 @@ class InterpreterFunctionsAsyncMixin:
         body_node = node.body_node
         arg_names = [arg_name.value for arg_name in node.arg_name_toks]
 
-        if not runtime_flags.notypes:
+        if "types" not in runtime_flags.disabled_features:
             label = f"'{func_name}'" if func_name else "anonymous function"
             if node.return_type is None:
                 return res.failure(RTError(
                     node.pos_start,
                     node.pos_end,
-                    f"Function {label} is missing a return type annotation. Use @use notypes to disable.",
+                    f"Function {label} is missing a return type annotation. Use @off types to disable.",
                     context,
                 ))
             if node.should_auto_return and node.return_type and "void" in node.return_type.type_parts:
@@ -114,9 +114,9 @@ class InterpreterFunctionsAsyncMixin:
                 return res.register(value_to_call.execute(args, kwargs))
             return res.register(value_to_call.execute(args))
 
-        if node.is_async and runtime_flags.noasync:
+        if node.is_async and "async" in runtime_flags.disabled_features:
             print(
-                f"Warning: async execution is disabled by '@use noasync'. Calling '{getattr(value_to_call, 'name', 'value')}' synchronously."
+                f"Warning: async execution is disabled by '@off async'. Calling '{getattr(value_to_call, 'name', 'value')}' synchronously."
             )
             return_value = _execute_sync_call()
             if res.should_return():
@@ -133,9 +133,9 @@ class InterpreterFunctionsAsyncMixin:
             ))
 
         if not node.is_async and is_async_callable:
-            if is_user_function and runtime_flags.noasync:
+            if is_user_function and "async" in runtime_flags.disabled_features:
                 print(
-                    f"Warning: async function '{getattr(value_to_call, 'name', 'value')}' is executed synchronously because '@use noasync' is enabled."
+                    f"Warning: async function '{getattr(value_to_call, 'name', 'value')}' is executed synchronously because '@off async' is enabled."
                 )
                 return_value = _execute_sync_call()
                 if res.should_return():
@@ -204,11 +204,11 @@ class InterpreterFunctionsAsyncMixin:
     def visit_AwaitNode(self, node, context):
         res = RTResult()
 
-        if runtime_flags.noasync:
+        if "async" in runtime_flags.disabled_features:
             return res.failure(RTError(
                 node.pos_start,
                 node.pos_end,
-                "'async <expr>' is disabled because '@use noasync' is enabled",
+                "'async <expr>' is disabled because '@off async' is enabled",
                 context,
             ))
 
@@ -241,9 +241,9 @@ class InterpreterFunctionsAsyncMixin:
     def visit_AsyncGroupNode(self, node, context):
         res = RTResult()
 
-        if runtime_flags.noasync:
+        if "async" in runtime_flags.disabled_features:
             print(
-                f"Warning: async group '{node.name}' is disabled by '@use noasync'. Group body runs synchronously without async scheduling."
+                f"Warning: async group '{node.name}' is disabled by '@off async'. Group body runs synchronously without async scheduling."
             )
             disabled_group = AsyncGroupValue()
             disabled_group.cancel()

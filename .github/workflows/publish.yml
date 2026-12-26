@@ -1,0 +1,71 @@
+name: Publish Omi to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: omi-pypi-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Verify and download release files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -o pipefail
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$RELEASE_TAG" = "$version"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+          assets=$(gh api --paginate "repos/$GH_REPO/releases/$RELEASE_ID/assets?per_page=100" | jq -cs 'add')
+          mkdir -p dist
+          for name in "omilang-${version}-py3-none-any.whl" "omilang-${version}.tar.gz"; do
+            asset_id=$(jq -er --arg name "$name" --arg commit "$GITHUB_SHA" '
+              [.[] | select(.name == $name and .state == "uploaded" and .label == $commit)] |
+              if length == 1 then .[0].id else error("Missing matching asset: " + $name) end
+            ' <<< "$assets")
+            gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$asset_id" > "dist/$name"
+          done
+          python -m pip install twine
+          python -m twine check dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-omilang-dist
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/omilang/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: verified-omilang-dist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

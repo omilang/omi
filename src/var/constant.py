@@ -11,7 +11,7 @@ SOURCE_FILE_ENCODINGS = (
     "cp1251",
 )
 
-VERSION = "1.6.0"
+VERSION = "2.0.0"
 
 HELP_TEXT = f"""\
 Omi {VERSION}
@@ -20,26 +20,31 @@ Copyright 2026 Qualsu. Distributed under the MIT License
 USAGE
   omi [flags]
   omi run <file.omi> [flags] [--] [args...]
+  omi build <file.omi> -o <output> [options]
   omi test <file.test.omi|directory> [flags]
   omi lint <file.omi|directory> [flags]
+  omi fmt <file.omi|directory> [--check]
   
 FLAGS
   main
   --version | -v   Print the Omi version and exit
   --help    | -h   Show this help message and exit
   --debug   | -d   Print the parsed AST result after execution
-  --nocolors       Disable ANSI colors in all output (errors, lint, tests, logs)
+  --no-colors      Disable ANSI colors in all output (errors, lint, tests, logs)
   run
-  --nolint         Disable lint before execution
+  --no-lint        Disable lint before execution
+  --               Pass all following arguments to the script
   lint
   --fix            Apply auto-fixes when possible
   --json           Print lint report as JSON
-  --failfast       Stop after lint errors when used with run --lint
+  --fail-fast      Stop after lint errors when used with run --lint
   --level=<name>   Filter by severity level
   --rules=<list>   Comma-separated list of rule names
   --config[=path]  Load lint config from .omilint or the provided path
+  fmt
+  --check          List files that need formatting and exit with code 2
   test
-  --failfast       Stop after first failed test
+  --fail-fast      Stop after first failed test
   --json           Print test report as JSON
   --save[=path]    Save JSON report to file
 

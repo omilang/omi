@@ -99,7 +99,7 @@ class BuiltInFunction(BaseFunction):
     return None
 
   def _emit(self, values, sep="", end=""):
-    if flags.noecho:
+    if "echo" in flags.disabled_features:
       return
     text = sep.join(str(value) for value in values)
     if flags.no_colors:

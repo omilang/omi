@@ -1,9 +1,6 @@
 debug = False
-noecho = False
+disabled_features = set()
 eval_enabled = False
-notypes = False
-noasync = False
-nolint = False
 no_colors = False
 repl_output_emitted = False
 repl_output_ended_with_newline = True
@@ -18,12 +15,7 @@ use_save = None
 
 VALID_DIRECTIVES = {
     "debug",
-    "noecho",
     "eval",
-    "module",
-    "notypes",
-    "noasync",
-    "nolint",
     "json",
     "fix",
     "failfast",
@@ -32,3 +24,5 @@ VALID_DIRECTIVES = {
     "config",
     "save",
 }
+
+DISABLABLE_FEATURES = frozenset({"types", "async", "lint", "echo"})

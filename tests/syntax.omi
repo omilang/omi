@@ -1,0 +1,70 @@
+@off lint
+@import "syntax_values" as values
+
+type Summary = {
+    label: string,
+    count: int
+}
+
+trait Described = {
+    func describe(summary: Summary, prefix: string): string
+}
+
+func describe(summary: Summary, prefix: string): string
+    return "~prefix: ~(summary.label) = ~(summary.count)"
+end
+
+func factorial(n: int): int
+    if n <= 1: return 1
+    return n * factorial(n - 1)
+end
+
+const double: call = func(n: int): int -> n * 2
+var count: int
+count = 0
+for item in values.numbers
+    count += double(item)
+end
+
+const summary: Summary = {"label": "Doubled sum", "count": count}
+const described: Described = summary
+println(describe(described, "Result"))
+
+for n = 1 to 4
+    println("Factorial ~(n) = ~(factorial(n))")
+end
+
+match count
+    case 12
+        println("Matched 12")
+    case _: println("Unexpected result")
+end
+
+try
+    throw "example error"
+catch err
+    println("Caught: ~(err.msg)")
+final
+    println("Finished the try block")
+end
+
+async func add_one(n: int): int
+    return n + 1
+end
+
+async workers
+    const pending: future<int> = async add_one(count)
+    const resolved: int = async pending
+    println("Async result: ~resolved")
+end
+
+@off types
+const message = "Types disabled from here"
+println(message)
+
+@off async
+const immediate: int = async add_one(3)
+println("Synchronous result: ~immediate")
+
+@off echo
+println("This line is suppressed")

@@ -11,9 +11,10 @@ from src.var.token import TT_QUESTION, TT_NULLCOAL
 
 
 class Lexer():
-    def __init__(self, fn, text):
+    def __init__(self, fn, text, comments=None):
         self.fn = fn
         self.text = text
+        self.comments = comments
         self.keywords = set(get_keywords_for_file(fn))
         self.pos = Position(-1, 0, -1, fn, text)
         self.current_char = None
@@ -327,13 +328,14 @@ class Lexer():
         return Token(tok_type, pos_start=pos_start, pos_end=self.pos)
 
     def skip_comment(self):
+        pos_start = self.pos.copy() if self.comments is not None else None
         self.advance()
 
         while self.current_char is not None and self.current_char != '\n':
             self.advance()
 
-        if self.current_char == '\n':
-            self.advance()
+        if self.comments is not None:
+            self.comments.append(Token(TT_COMMENT, pos_start=pos_start, pos_end=self.pos))
 
     def skip_multiline_comment(self):
         pos_start = self.pos.copy()
@@ -344,6 +346,8 @@ class Lexer():
             if self.current_char == "}" and self.pos.idx + 1 < len(self.text) and self.text[self.pos.idx + 1] == "/":
                 self.advance()
                 self.advance()
+                if self.comments is not None:
+                    self.comments.append(Token(TT_COMMENT, pos_start=pos_start, pos_end=self.pos))
                 return None
             self.advance()
 

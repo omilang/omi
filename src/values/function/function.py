@@ -188,7 +188,7 @@ class Function(BaseFunction):
 
 		if resolved_return_type is not None:
 			import src.var.flags as runtime_flags
-			if not runtime_flags.notypes:
+			if "types" not in runtime_flags.disabled_features:
 				ret_is_void = isinstance(ret_value, Void)
 				ann_wants_void = hasattr(resolved_return_type, 'type_parts') and "void" in resolved_return_type.type_parts
 				ann_wants_null = hasattr(resolved_return_type, 'type_parts') and "null" in resolved_return_type.type_parts

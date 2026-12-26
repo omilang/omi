@@ -1,0 +1,125 @@
+suite "Language syntax":
+    test "A numeric range excludes the upper bound":
+        expect (for index = 1 to 5 step 2: index) == [1, 3]
+    end
+
+    test "An iterable loop visits items in order":
+        expect (for item in [3, 1, 2]: item * 2) == [6, 2, 4]
+        expect (for item in []: item) == []
+    end
+
+    test "An inline conditional returns its value":
+        expect (if 2 in [1, 2]: 7 else: 9) == 7
+    end
+
+    test "A slice uses colons":
+        expect [1, 2, 3][1:3] == [2, 3]
+    end
+end
+
+suite "Multiline blocks"
+    before_each
+        expect true
+    end
+
+    test "Headers may wrap inside delimiters"
+        func choose(
+            first: int,
+            second: int = 0
+        ): int
+            if (
+                first > 0
+                and second >= 0
+            )
+                return first
+            elif second > 0:
+                return second
+            else
+                return 0
+            end
+        end
+
+        expect choose(
+            7,
+            1
+        ) == 7
+        expect choose(0, 3) == 3
+        expect choose(0) == 0
+    end
+
+    test "Nested loops, match, and exception blocks close with end"
+        var combined: int = 0
+        for item in [
+            1,
+            2
+        ]
+            var remaining: int = item
+            while remaining > 0
+                combined += 1
+                remaining -= 1
+            end
+        end
+        match combined
+            case 3
+                try
+                    throw "handled"
+                catch err
+                    expect err.msg == "handled"
+                final
+                    expect combined == 3 ~ "final sees the enclosing value"
+                end
+            case _: expect false
+        end
+        expect combined == 3
+    end
+
+    async test "Async calls and await expressions have separate forms"
+        async func value(): int
+            return 7
+        end
+        const pending: future<int> = async value()
+        expect (async pending) == 7
+    end
+
+    test "An async group can omit the colon outside await scope"
+        var group_value: int = 0
+        async workers
+            group_value = 7
+        end
+        expect group_value == 7
+    end
+end
+
+suite "Type annotations"
+    test "Variables accept unions, nullable types, and bounded arrays"
+        var count: int
+        count = 2
+        const title: string | int = "sample"
+        const missing: string? = null
+        const ids: [int](3) = [count, 1]
+        expect ids == [2, 1] and title == "sample" and missing == null
+    end
+
+    test "Typed dictionaries and traits use the same annotation grammar"
+        type Record = {
+            label: string,
+            details: {count: int}
+        }
+        trait Described = {
+            func describe(self: Record, suffix: string): string
+        }
+        func describe(self: Record, suffix: string): string
+            return self.label + suffix
+        end
+        const record: Record = {"label": "item", "details": {"count": 1}}
+        const described: Described = record
+        expect describe(described, "!") == "item!"
+    end
+
+    test "Callbacks and generic functions accept colon annotations"
+        func<T> identity(value: T): T -> value
+        const callback: call = func(value: int): int -> value * 2
+        expect identity(callback(3)) == 6
+        expect identity("text") == "text"
+    end
+end

@@ -271,11 +271,11 @@ class InterpreterCoreMixin:
             context.symbol_table.set(var_name, value)
             return res.success(value)
 
-        if not runtime_flags.notypes and node.type_annotation is None:
+        if "types" not in runtime_flags.disabled_features and node.type_annotation is None:
             return res.failure(RTError(
                 node.pos_start,
                 node.pos_end,
-                f"Variable '{var_name}' has no type annotation. Use @use notypes to disable.",
+                f"Variable '{var_name}' has no type annotation. Use @off types to disable.",
                 context,
             ))
 

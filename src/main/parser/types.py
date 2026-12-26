@@ -34,104 +34,42 @@ class ParserTypesMixin:
     def parse_type_annotation(self):
         res = ParseResult()
         pos_start = self.current_tok.pos_start.copy()
-
-        if self.current_tok.type != TT_LT:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected '<' for type annotation",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        is_array = self.current_tok.type == TT_LSQUARE
+        if is_array:
+            res.register_advancement()
+            self.advance()
 
         type_parts = []
-
-        part = self._parse_single_type()
-        if part is None:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected type name or string literal in type annotation",
-            ))
-        type_parts.append(part)
-        if self.current_tok.type == TT_QUESTION:
-            res.register_advancement()
-            self.advance()
-            if "null" not in type_parts:
-                type_parts.append("null")
-
-        while self.current_tok.type == TT_PIPE:
-            res.register_advancement()
-            self.advance()
-            part = self._parse_single_type()
-            if part is None:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected type name or string literal after '|'",
-                ))
+        while True:
+            part = res.register(self._parse_single_type())
+            if res.error:
+                return res
             type_parts.append(part)
+
             if self.current_tok.type == TT_QUESTION:
                 res.register_advancement()
                 self.advance()
                 if "null" not in type_parts:
                     type_parts.append("null")
 
-        if self.current_tok.type != TT_GT:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected '>' to close type annotation",
-            ))
-
-        pos_end = self.current_tok.pos_end.copy()
-        res.register_advancement()
-        self.advance()
-
-        return res.success(TypeAnnotationNode(type_parts, pos_start, pos_end))
-
-    def parse_array_type_annotation(self):
-        res = ParseResult()
-        pos_start = self.current_tok.pos_start.copy()
-
-        res.register_advancement()
-        self.advance()
-
-        type_parts = []
-        part = self._parse_single_type()
-        if part is None:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected type name or string literal inside '[...]'",
-            ))
-        type_parts.append(part)
-
-        while self.current_tok.type == TT_PIPE:
+            if self.current_tok.type != TT_PIPE:
+                break
             res.register_advancement()
             self.advance()
-            part = self._parse_single_type()
-            if part is None:
+
+        if is_array:
+            if self.current_tok.type != TT_RSQUARE:
                 return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected type name or string literal after '|'",
+                    self.current_tok.pos_start, self.current_tok.pos_end,
+                    "Expected ']' to close array type annotation",
                 ))
-            type_parts.append(part)
+            res.register_advancement()
+            self.advance()
 
-        if self.current_tok.type != TT_RSQUARE:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ']' to close array type annotation",
-            ))
-
-        pos_end = self.current_tok.pos_end.copy()
-        res.register_advancement()
-        self.advance()
-
-        return res.success(TypeAnnotationNode(["array"], pos_start, pos_end, array_elem_types=type_parts))
+        pos_end = self.tokens[self.tok_idx - 1].pos_end.copy()
+        if is_array:
+            return res.success(TypeAnnotationNode(["array"], pos_start, pos_end, array_elem_types=type_parts))
+        return res.success(TypeAnnotationNode(type_parts, pos_start, pos_end))
 
     def _try_parse_size_constraint(self, type_ann, res):
         if self.current_tok.type != TT_LPAREN:
@@ -148,6 +86,7 @@ class ParserTypesMixin:
                 "Size constraint (...) is only allowed for array type annotations",
             ))
 
+        self._mark_layout("attached")
         res.register_advancement()
         self.advance()
 
@@ -179,56 +118,61 @@ class ParserTypesMixin:
         res.register_advancement()
         self.advance()
 
+        type_ann.pos_end = self.tokens[self.tok_idx - 1].pos_end.copy()
         type_ann.max_size = size_val
         return type_ann
 
     def _parse_single_type(self):
-        tok = self.current_tok
-        if tok.type in (TT_IDENTIFIER, TT_KEYWORD):
-            name = tok.value
+        res = ParseResult()
+        token = self.current_tok
+        if token.type == TT_STRING:
+            res.register_advancement()
             self.advance()
-            if self.current_tok.type == TT_DOT:
-                self.advance()
-                if self.current_tok.type in (TT_IDENTIFIER, TT_KEYWORD):
-                    name = name + "." + self.current_tok.value
-                    self.advance()
+            return res.success(f'"{token.value}"')
 
-            if self.current_tok.type == TT_LT:
-                type_args = []
-                self.advance()
+        if token.type not in (TT_IDENTIFIER, TT_KEYWORD):
+            return res.failure(InvalidSyntaxError(
+                token.pos_start, token.pos_end, "Expected type name or string literal",
+            ))
 
-                arg = self._parse_single_type()
-                if arg is None:
-                    self.reverse()
-                    return name
-                type_args.append(arg)
-
-                while self.current_tok.type == TT_COMMA:
-                    self.advance()
-                    arg = self._parse_single_type()
-                    if arg is None:
-                        self.reverse()
-                        break
-                    type_args.append(arg)
-
-                while self.current_tok.type == TT_PIPE:
-                    self.advance()
-                    arg = self._parse_single_type()
-                    if arg is None:
-                        self.reverse()
-                        break
-                    type_args.append(arg)
-
-                if self.current_tok.type == TT_GT:
-                    self.advance()
-                    name = f"{name}<{', '.join(type_args)}>"
-
-            return name
-        if tok.type == TT_STRING:
-            val = f'"{tok.value}"'
+        name = token.value
+        res.register_advancement()
+        self.advance()
+        while self.current_tok.type == TT_DOT:
+            res.register_advancement()
             self.advance()
-            return val
-        return None
+            if self.current_tok.type not in (TT_IDENTIFIER, TT_KEYWORD):
+                return res.failure(InvalidSyntaxError(
+                    self.current_tok.pos_start, self.current_tok.pos_end, "Expected qualified type name",
+                ))
+            name += "." + self.current_tok.value
+            res.register_advancement()
+            self.advance()
+
+        if self.current_tok.type == TT_LT:
+            self._mark_layout("generic")
+            res.register_advancement()
+            self.advance()
+            type_args = []
+            while True:
+                type_args.append(res.register(self._parse_single_type()))
+                if res.error:
+                    return res
+                if self.current_tok.type not in (TT_COMMA, TT_PIPE):
+                    break
+                res.register_advancement()
+                self.advance()
+
+            if self.current_tok.type != TT_GT:
+                return res.failure(InvalidSyntaxError(
+                    self.current_tok.pos_start, self.current_tok.pos_end, "Expected '>' after type arguments",
+                ))
+            self._mark_layout("generic")
+            res.register_advancement()
+            self.advance()
+            name = f"{name}<{', '.join(type_args)}>"
+
+        return res.success(name)
 
     def _is_type_parameter_string(self, s):
         if not s:
@@ -256,58 +200,37 @@ class ParserTypesMixin:
         return []
 
     def _parse_explicit_type_params(self):
+        res = ParseResult()
         if self.current_tok.type != TT_LT:
-            return []
+            return res.success([])
 
-        saved_idx = self.tok_idx
+        self._mark_layout("generic")
+        res.register_advancement()
+        self.advance()
+        type_params = []
 
-        try:
+        while True:
+            token = self.current_tok
+            if token.type != TT_IDENTIFIER or not self._is_type_parameter_string(token.value):
+                return res.failure(InvalidSyntaxError(
+                    token.pos_start, token.pos_end, "Expected generic type parameter",
+                ))
+            type_params.append(token.value)
+            res.register_advancement()
+            self.advance()
+            if self.current_tok.type != TT_COMMA:
+                break
+            res.register_advancement()
             self.advance()
 
-            type_params = []
-
-            if self.current_tok.type != TT_IDENTIFIER:
-                self.tok_idx = saved_idx
-                self.update_current_tok()
-                return []
-
-            first_param = self.current_tok.value
-            if not self._is_type_parameter_string(first_param):
-                self.tok_idx = saved_idx
-                self.update_current_tok()
-                return []
-
-            type_params.append(first_param)
-            self.advance()
-
-            while self.current_tok.type == TT_COMMA:
-                self.advance()
-
-                if self.current_tok.type != TT_IDENTIFIER:
-                    self.tok_idx = saved_idx
-                    self.update_current_tok()
-                    return []
-
-                param = self.current_tok.value
-                if not self._is_type_parameter_string(param):
-                    self.tok_idx = saved_idx
-                    self.update_current_tok()
-                    return []
-
-                type_params.append(param)
-                self.advance()
-
-            if self.current_tok.type != TT_GT:
-                self.tok_idx = saved_idx
-                self.update_current_tok()
-                return []
-
-            self.advance()
-            return type_params
-        except Exception:
-            self.tok_idx = saved_idx
-            self.update_current_tok()
-            return []
+        if self.current_tok.type != TT_GT:
+            return res.failure(InvalidSyntaxError(
+                self.current_tok.pos_start, self.current_tok.pos_end, "Expected '>' after type parameters",
+            ))
+        self._mark_layout("generic")
+        res.register_advancement()
+        self.advance()
+        return res.success(type_params)
 
     def _parse_dict_type_def(self):
         res = ParseResult()
@@ -333,33 +256,22 @@ class ParserTypesMixin:
             res.register_advancement()
             self.advance()
 
-            if self.current_tok.type == TT_LT:
-                ann = res.register(self.parse_type_annotation())
-                if res.error:
-                    return res
-                fields[field_name] = ann
-            elif self.current_tok.type == TT_COLON:
-                res.register_advancement()
-                self.advance()
-                while self.current_tok.type == TT_NEWLINE:
-                    res.register_advancement()
-                    self.advance()
-                if self.current_tok.type != TT_LBRACE:
-                    return res.failure(InvalidSyntaxError(
-                        self.current_tok.pos_start,
-                        self.current_tok.pos_end,
-                        "Expected '{' for nested dict type",
-                    ))
-                nested = res.register(self._parse_dict_type_def())
-                if res.error:
-                    return res
-                fields[field_name] = nested
-            else:
+            if self.current_tok.type != TT_COLON:
                 return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    f"Expected '<type>' or ': {{...}}' after field name '{field_name}'",
+                    self.current_tok.pos_start, self.current_tok.pos_end,
+                    f"Expected ':' after field name '{field_name}'",
                 ))
+            res.register_advancement()
+            self.advance()
+            self._skip_line_breaks(res)
+
+            if self.current_tok.type == TT_LBRACE:
+                annotation = res.register(self._parse_dict_type_def())
+            else:
+                annotation = res.register(self.parse_type_annotation())
+            if res.error:
+                return res
+            fields[field_name] = annotation
 
             if self.current_tok.type == TT_COMMA:
                 res.register_advancement()
@@ -409,6 +321,7 @@ class ParserTypesMixin:
 
         type_params = []
         if self.current_tok.type == TT_LT:
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
 
@@ -444,6 +357,7 @@ class ParserTypesMixin:
                     self.current_tok.pos_end,
                     "Expected '>' to close type parameters",
                 ))
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
 
@@ -495,16 +409,13 @@ class ParserTypesMixin:
 
             payload_type = None
             if self.current_tok.type == TT_LPAREN:
+                self._mark_layout("attached")
                 res.register_advancement()
                 self.advance()
 
-                payload_part = self._parse_single_type()
-                if payload_part is None:
-                    return res.failure(InvalidSyntaxError(
-                        self.current_tok.pos_start,
-                        self.current_tok.pos_end,
-                        "Expected payload type in enum variant",
-                    ))
+                payload_part = res.register(self._parse_single_type())
+                if res.error:
+                    return res
 
                 payload_type = TypeAnnotationNode([payload_part], variant_name_tok.pos_start, self.current_tok.pos_start.copy())
 
@@ -567,6 +478,7 @@ class ParserTypesMixin:
 
         type_params = []
         if self.current_tok.type == TT_LT:
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
 
@@ -602,6 +514,7 @@ class ParserTypesMixin:
                     self.current_tok.pos_end,
                     "Expected '>' to close type parameters",
                 ))
+            self._mark_layout("generic")
             res.register_advancement()
             self.advance()
 
@@ -639,17 +552,6 @@ class ParserTypesMixin:
             res.register_advancement()
             self.advance()
 
-            if self.current_tok.type != TT_LT:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected '<' for return type annotation in trait method",
-                ))
-
-            return_type = res.register(self.parse_type_annotation())
-            if res.error:
-                return res
-
             if self.current_tok.type != TT_IDENTIFIER:
                 return res.failure(InvalidSyntaxError(
                     self.current_tok.pos_start,
@@ -661,81 +563,22 @@ class ParserTypesMixin:
             res.register_advancement()
             self.advance()
 
-            if self.current_tok.type != TT_LPAREN:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected '(' after method name",
-                ))
+            parameters = res.register(self._parse_parameters(is_trait=True))
+            if res.error:
+                return res
+            arg_name_toks, arg_types, _ = parameters
+            arg_names = [token.value for token in arg_name_toks]
 
+            if self.current_tok.type != TT_COLON:
+                return res.failure(InvalidSyntaxError(
+                    self.current_tok.pos_start, self.current_tok.pos_end,
+                    "Expected ':' before trait method return type",
+                ))
             res.register_advancement()
             self.advance()
-
-            arg_types = []
-            arg_names = []
-
-            if self.current_tok.type != TT_RPAREN:
-                if self.current_tok.type != TT_IDENTIFIER:
-                    return res.failure(InvalidSyntaxError(
-                        self.current_tok.pos_start,
-                        self.current_tok.pos_end,
-                        "Expected parameter name",
-                    ))
-
-                param_name = self.current_tok.value
-                arg_names.append(param_name)
-                res.register_advancement()
-                self.advance()
-
-                if self.current_tok.type != TT_LT:
-                    return res.failure(InvalidSyntaxError(
-                        self.current_tok.pos_start,
-                        self.current_tok.pos_end,
-                        "Expected '<' for parameter type annotation",
-                    ))
-
-                param_type = res.register(self.parse_type_annotation())
-                if res.error:
-                    return res
-                arg_types.append(param_type)
-
-                while self.current_tok.type == TT_COMMA:
-                    res.register_advancement()
-                    self.advance()
-
-                    if self.current_tok.type != TT_IDENTIFIER:
-                        return res.failure(InvalidSyntaxError(
-                            self.current_tok.pos_start,
-                            self.current_tok.pos_end,
-                            "Expected parameter name",
-                        ))
-
-                    param_name = self.current_tok.value
-                    arg_names.append(param_name)
-                    res.register_advancement()
-                    self.advance()
-
-                    if self.current_tok.type != TT_LT:
-                        return res.failure(InvalidSyntaxError(
-                            self.current_tok.pos_start,
-                            self.current_tok.pos_end,
-                            "Expected '<' for parameter type annotation",
-                        ))
-
-                    param_type = res.register(self.parse_type_annotation())
-                    if res.error:
-                        return res
-                    arg_types.append(param_type)
-
-            if self.current_tok.type != TT_RPAREN:
-                return res.failure(InvalidSyntaxError(
-                    self.current_tok.pos_start,
-                    self.current_tok.pos_end,
-                    "Expected ')' after method parameters",
-                ))
-
-            res.register_advancement()
-            self.advance()
+            return_type = res.register(self.parse_type_annotation())
+            if res.error:
+                return res
 
             method_sig = TraitMethodSignature(
                 method_name,

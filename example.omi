@@ -1,9 +1,9 @@
-func<int> factorial(n<int>):
-  if n <= 1: return 1
-  return n * factorial(n - 1)
+func factorial(n: int): int
+    if n <= 1: return 1
+    return n * factorial(n - 1)
 end
 
 // Factorial from 1 to 6
-for i = 1 to 6:
-  print(factorial(i))
+for i = 1 to 7
+    println(factorial(i))
 end

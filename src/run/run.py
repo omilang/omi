@@ -102,15 +102,14 @@ global_symbol_table.set("range", BuiltInFunction.range)
 global_symbol_table.set("eval", BuiltInFunction.eval)
 global_symbol_table.set("cancel", BuiltInFunction.cancel)
 
-def run(fn, text, preserve_flags=False, lint_options=None, script_args=None, compact_lint_output=False):
+def run(
+    fn, text, preserve_flags=False, lint_options=None, script_args=None, compact_lint_output=False, *, script_name=None,
+):
     if not preserve_flags:
         keep_no_colors = flags.no_colors
         flags.debug = False
-        flags.noecho = False
+        flags.disabled_features.clear()
         flags.eval_enabled = False
-        flags.notypes = False
-        flags.noasync = False
-        flags.nolint = False
         flags.no_colors = keep_no_colors
         flags.use_json = False
         flags.use_fix = False
@@ -160,7 +159,9 @@ def run(fn, text, preserve_flags=False, lint_options=None, script_args=None, com
             return None, LintAbortError(message), {}
 
     if not preserve_flags:
-        set_script_args(fn if fn != "<stdin>" else None, script_args or [])
+        if script_name is None and fn != "<stdin>":
+            script_name = fn
+        set_script_args(script_name, script_args or [])
 
     clean_text = process(script_text)
 
@@ -176,13 +177,12 @@ def run(fn, text, preserve_flags=False, lint_options=None, script_args=None, com
     context = Context("<program>")
     context.symbol_table = global_symbol_table
     loop = ensure_event_loop(context)
-    result = interpreter.visit(ast.node, context)
-
-    pending_err = None
-    if result.error is None and result.signal != "exception":
-        pending_err = run_pending_tasks(context)
-
-    if loop is not None and not loop.is_closed():
+    try:
+        result = interpreter.visit(ast.node, context)
+        pending_err = None
+        if result.error is None and result.signal != "exception":
+            pending_err = run_pending_tasks(context)
+    finally:
         pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
         if pending:
             for task in pending:
@@ -197,9 +197,7 @@ def run(fn, text, preserve_flags=False, lint_options=None, script_args=None, com
 
     file_flags = {
         'debug': flags.debug,
-        'noecho': flags.noecho,
+        'disabled_features': frozenset(flags.disabled_features),
         'eval': flags.eval_enabled,
-        'noasync': flags.noasync,
-        'nolint': flags.nolint,
     }
     return result.value, result.error, file_flags

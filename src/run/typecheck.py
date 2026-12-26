@@ -178,7 +178,7 @@ def build_enum_annotation(enum_def):
 
 
 def check_type(value, type_annotation, context, pos_start, pos_end):
-    if runtime_flags.notypes:
+    if "types" in runtime_flags.disabled_features:
         return None
 
     if type_annotation is None:

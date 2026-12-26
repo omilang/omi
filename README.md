@@ -9,9 +9,6 @@
 </p>
 
 <p align="center">
-  Fork of <a href="https://github.com/keenigithub/glowlang">GlowLang</a>
-</p>
-<p align="center">
   <a href="https://github.com/OmiLang/docs">Documentation</a> ·
   <a href="https://github.com/OmiLang/Omi/discussions">Discussions</a> ·
   <a href="https://github.com/OmiLang/VSCode-Extension">VS Code Extension</a>
@@ -21,9 +18,24 @@
 
 ## Quick Start
 
-> Requires [Python](https://www.python.org/downloads/) >= 3.11
+### Run with Docker
+
+With Docker installed, use the image from GitHub Container Registry to run an
+Omi file in your current directory or start the interactive console:
+
+```bash
+docker run --rm -v "$PWD:/app" ghcr.io/omilang/omi:2.0.0 run example.omi
+docker run --rm -it ghcr.io/omilang/omi:2.0.0
+```
+
+The image includes Python and Omi. Stable GitHub releases publish a Linux
+`amd64` image tagged with the release version. On Linux, if your program needs
+to write to the mounted directory, you can add `--user "$(id -u):$(id -g)"`
+to run it with your host user ID.
 
 ### Install from PyPI
+
+Requires [Python](https://www.python.org/downloads/) 3.11 or newer for local installation.
 
 ```bash
 pip install omilang
@@ -56,8 +68,6 @@ or
 omi run example.omi
 ```
 
-<!-- js highlights OmiLang syntax better than plain text -->
-
 ### Hello World
 
 ```js
@@ -74,14 +84,16 @@ output("Hello,", "World!")
 
 ## Example
 
+Run the [factorial example](example.omi) with `omi run example.omi`.
+
 ```js
-func<int> factorial(n<int>):
+func factorial(n: int): int
   if n <= 1: return 1
   return n * factorial(n - 1)
 end
 
 // Factorial from 1 to 6
-for i = 1 to 6:
+for i = 1 to 6
   println(factorial(i))
 end
 ```
@@ -90,12 +102,12 @@ end
 @import "omi:system" as sys
 @set sys.username as user
 
-func<void> greet(name<string>):
+func greet(name: string): void
   println("Hello, " + name + "!")
   return
 end
 
-var<string> name = user
+var name: string = user
 
 greet(name)
 ```

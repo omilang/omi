@@ -7,7 +7,6 @@ from src.nodes.testing.testcase import TestCaseNode
 from src.nodes.types.string import StringNode
 from src.var.parser import LOGICAL_BIN_OPS
 from src.var.token import (
-    TT_COLON,
     TT_E0F,
     TT_FSTRING,
     TT_KEYWORD,
@@ -76,20 +75,14 @@ class ParserTestingMixin:
         res.register_advancement()
         self.advance()
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                f"Expected ':' after '{hook_type}'",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
             self.advance()
-            body_node = res.register(self.statements())
+            body_node = res.register(self._block_statements())
             if res.error:
                 return res
         else:
@@ -135,20 +128,14 @@ class ParserTestingMixin:
         res.register_advancement()
         self.advance()
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':' after test description",
-            ))
-
-        res.register_advancement()
-        self.advance()
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
             self.advance()
-            body_node = res.register(self._parse_with_async_scope(self.statements, is_async))
+            body_node = res.register(self._parse_with_async_scope(self._block_statements, is_async))
             if res.error:
                 return res
         else:
@@ -194,16 +181,11 @@ class ParserTestingMixin:
         res.register_advancement()
         self.advance()
 
-        if self.current_tok.type != TT_COLON:
-            return res.failure(InvalidSyntaxError(
-                self.current_tok.pos_start,
-                self.current_tok.pos_end,
-                "Expected ':' after suite name",
-            ))
+        res.register(self._parse_block_separator())
+        if res.error:
+            return res
 
-        res.register_advancement()
-        self.advance()
-
+        body_start = self.tok_idx
         if self.current_tok.type == TT_NEWLINE:
             res.register_advancement()
             self.advance()
@@ -247,6 +229,7 @@ class ParserTestingMixin:
         finally:
             self.suite_depth -= 1
 
+        self._mark_body_layout(body_start)
         pos_end = self.current_tok.pos_end.copy()
         res.register_advancement()
         self.advance()

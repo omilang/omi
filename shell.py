@@ -7,6 +7,8 @@ import sys
 import src.var.flags as flags
 from src.linter import LintRunner
 from src.linter.context import LintOptions
+from src.preprocessor import has_lint_off_directive
+from src.run.format_runner import run_format
 from src.run.run import run
 from src.run.source import read_source_file
 from src.run.test_runner import run_tests
@@ -23,8 +25,11 @@ LEVEL_VALUES = {"error", "warning", "style", "security"}
 def _extract_no_colors(args):
     filtered = []
     disabled = False
-    for arg in args:
-        if arg == "--nocolors":
+    for index, arg in enumerate(args):
+        if arg == "--":
+            filtered.extend(args[index:])
+            break
+        if arg in ("--no-colors", "--nocolors"):
             disabled = True
             continue
         filtered.append(arg)
@@ -108,10 +113,6 @@ def apply_use_directives_to_lint_options(source, file_path, lint_options):
     return merged
 
 
-def uses_nolint(source):
-    return any(directive["name"] == "nolint" for directive in collect_use_directives(source))
-
-
 def apply_use_directives_to_test_flags(source, file_path, failfast, json_output, save_path):
     merged_failfast = failfast
     merged_json = json_output
@@ -145,7 +146,7 @@ def parse_test_flags(args):
     while i < len(args):
         arg = args[i]
 
-        if arg == "--failfast":
+        if arg in ("--fail-fast", "--failfast"):
             failfast = True
         elif arg == "--json":
             json_output = True
@@ -183,7 +184,7 @@ def parse_lint_flags(args):
             fix = True
         elif arg == "--json":
             json_output = True
-        elif arg == "--failfast":
+        elif arg in ("--fail-fast", "--failfast"):
             failfast = True
         elif arg.startswith("--level="):
             value = arg.split("=", 1)[1].strip()
@@ -233,10 +234,8 @@ def parse_run_arguments(args):
             break
         if parsing_flags and token == "--lint":
             pass
-        elif parsing_flags and token == "--nolint":
+        elif parsing_flags and token in ("--no-lint", "--nolint"):
             run_nolint = True
-        elif parsing_flags and token in ("--fix", "--json", "--failfast"):
-            lint_flag_tokens.append(token)
         elif parsing_flags and (token.startswith("--level=") or token.startswith("--rules=") or token.startswith("--config=")):
             lint_flag_tokens.append(token)
         elif parsing_flags and token == "--config":
@@ -262,17 +261,26 @@ def main(argv=None):
     if no_colors_requested:
         flags.no_colors = True
 
-    debug = ("--debug" in args) or ("-d" in args)
+    if args and args[0] == "build":
+        from src.run.build import run_build
 
-    if ("--version" in args) or ("-v" in args):
+        return run_build(args[1:])
+
+    launcher_args = args[:args.index("--")] if "--" in args else args
+    debug = ("--debug" in launcher_args) or ("-d" in launcher_args)
+
+    if ("--version" in launcher_args) or ("-v" in launcher_args):
         print(f"Omi {VERSION}")
         return 0
 
-    if ("--help" in args) or ("-h" in args):
+    if ("--help" in launcher_args) or ("-h" in launcher_args):
         print(HELP_TEXT, end="")
         return 0
 
     cli_tokens = args
+
+    if cli_tokens and cli_tokens[0] == "fmt":
+        return run_format(cli_tokens[1:])
 
     if len(cli_tokens) >= 2 and cli_tokens[0] == "run":
         fn = cli_tokens[1]
@@ -296,7 +304,7 @@ def main(argv=None):
             print(f"Failed to load script \"{fn}\"\n{e}")
             return 1
 
-        run_lint = not run_nolint and not uses_nolint(script)
+        run_lint = not run_nolint and not has_lint_off_directive(script)
 
         if run_lint:
             try:
@@ -459,7 +467,7 @@ def main(argv=None):
                     print(f"Failed to load script \"{fn}\"\n{e}")
                     continue
 
-                run_lint = not run_nolint and not uses_nolint(script)
+                run_lint = not run_nolint and not has_lint_off_directive(script)
 
                 if run_lint:
                     try:
@@ -498,7 +506,7 @@ def main(argv=None):
                     continue
 
                 if len(command_tokens) < 2:
-                    print("Usage: test <file.test.omi|directory> [--failfast] [--json] [--save[=path]]")
+                    print("Usage: test <file.test.omi|directory> [--fail-fast] [--json] [--save[=path]]")
                     continue
 
                 target = command_tokens[1]

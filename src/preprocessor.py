@@ -9,16 +9,42 @@ from src.var.token import (
     TT_IDENTIFIER,
     TT_INT,
     TT_KEYWORD,
+    TT_NEWLINE,
     TT_STRING,
 )
 
 
-def process(source):
-    lines = source.split('\n')
-    substitutions = []
-    clean_lines = []
+def has_lint_off_directive(source):
+    if "lint" not in source:
+        return False
 
-    for line in lines:
+    tokens, error = Lexer("<directive>", source).make_tokens()
+    if error:
+        last_full_line = source.rfind("\n", 0, error.pos_start.idx) + 1
+        if not last_full_line:
+            return False
+        tokens, _ = Lexer("<directive>", source[:last_full_line]).make_tokens()
+
+    for index, token in enumerate(tokens[:-3]):
+        if token.type != TT_AT:
+            continue
+        off, feature, separator = tokens[index + 1:index + 4]
+        if (off.matches(TT_IDENTIFIER, "off") and feature.matches(TT_IDENTIFIER, "lint")
+                and separator.type in (TT_NEWLINE, TT_E0F)):
+            pos = token.pos_start
+            if not source[pos.idx - pos.col:pos.idx].strip():
+                return True
+    return False
+
+
+def process(source):
+    return '\n'.join(iter_processed_lines(source))
+
+
+def iter_processed_lines(source):
+    substitutions = []
+
+    for line in source.split('\n'):
         stripped = line.strip()
         parsed_set = _parse_set_directive(stripped)
 
@@ -32,15 +58,13 @@ def process(source):
                 pat = re.compile(r'\b' + re.escape(rhs) + r'\b')
                 substitutions.append((pat, lhs))
 
-            clean_lines.append(line)
+            yield line
 
         elif stripped.startswith('@'):
-            clean_lines.append(line)
+            yield line
 
         else:
-            clean_lines.append(_apply_substitutions(line, substitutions))
-
-    return '\n'.join(clean_lines)
+            yield _apply_substitutions(line, substitutions)
 
 
 def _parse_set_directive(stripped_line):
