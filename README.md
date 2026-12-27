@@ -82,6 +82,18 @@ println("Hello, World!")
 output("Hello,", "World!")
 ```
 
+## Skill
+
+The `omi` skill gives AI coding agents local documentation for writing, reviewing, and testing Omi code. It covers language syntax, standard-library APIs, and CLI workflows.
+
+Run this from your project directory and select your agent when prompted.
+
+```bash
+npx --yes skills@latest add https://docs.omilang.fun/omi-skill.tar.gz
+```
+
+[Detailed installation and usage guide](https://docs.omilang.fun/skill/)
+
 ## Example
 
 Run the [factorial example](example.omi) with `omi run example.omi`. The numeric loop excludes its upper bound.
