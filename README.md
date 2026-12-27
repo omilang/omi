@@ -24,8 +24,8 @@ With Docker installed, use the image from GitHub Container Registry to run an
 Omi file in your current directory or start the interactive console:
 
 ```bash
-docker run --rm -v "$PWD:/app" ghcr.io/omilang/omi:2.0.0 run example.omi
-docker run --rm -it ghcr.io/omilang/omi:2.0.0
+docker run --rm -v "$PWD:/app" ghcr.io/omilang/omi run example.omi
+docker run --rm -it ghcr.io/omilang/omi
 ```
 
 The image includes Python and Omi. Stable GitHub releases publish a Linux
@@ -84,7 +84,7 @@ output("Hello,", "World!")
 
 ## Example
 
-Run the [factorial example](example.omi) with `omi run example.omi`.
+Run the [factorial example](example.omi) with `omi run example.omi`. The numeric loop excludes its upper bound.
 
 ```js
 func factorial(n: int): int
@@ -93,7 +93,7 @@ func factorial(n: int): int
 end
 
 // Factorial from 1 to 6
-for i = 1 to 6
+for i = 1 to 7
   println(factorial(i))
 end
 ```
